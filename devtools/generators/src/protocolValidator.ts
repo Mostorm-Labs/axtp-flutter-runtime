@@ -1,6 +1,7 @@
 import { GeneratorError } from "./errors.js";
 import { buildProtocolDomainByHighByte, type DomainByHighByte } from "./domainRegistry.js";
 import type { ErrorDefinition, EventDefinition, MethodDefinition, ProtocolModel, SchemaDefinition } from "./protocolModel.js";
+import { includeRetiredAllocations } from "./retiredAllocations.js";
 import { hex } from "./util.js";
 
 function fail(entry: string, field: string, message: string): never {
@@ -138,7 +139,7 @@ function assertDomainIdAlignment(methods: MethodDefinition[], events: EventDefin
 
 function assertSchemaDefinitions(schemas: SchemaDefinition[]): void {
   const allowedKinds = new Set(["object", "enum", "bitmap", "alias", "bytes"]);
-  const builtins = new Set(["bool", "uint8", "uint16", "uint32", "uint64", "int8", "int16", "int32", "int64", "number", "string", "bytes", "enum", "bitmap", "array"]);
+  const builtins = new Set(["bool", "uint8", "uint16", "uint32", "uint64", "int8", "int16", "int32", "int64", "number", "string", "bytes", "enum", "bitmap", "array", "object"]);
   const schemaNames = new Set(schemas.map((schema) => schema.name));
   for (const schema of schemas) {
     if (!allowedKinds.has(schema.kind)) fail(schema.name, "kind", `unsupported schema kind: ${schema.kind}`);
@@ -327,8 +328,11 @@ export function validateProtocolDefinition(model: ProtocolModel): string[] {
   assertUnique(model.transports, (item) => item.name, "transport name", "name");
   assertUnique(model.profiles, (item) => item.name, "profile name", "name");
 
-  assertDomainBits(model.methods, "method");
-  assertDomainBits(model.events, "event");
+  const file = "protocol/axtp.protocol.yaml";
+  const methods = model.methods.map((item) => ({ ...item, id: item.methodId }));
+  const events = model.events.map((item) => ({ ...item, id: item.eventId }));
+  assertDomainBits(includeRetiredAllocations(methods, model.retiredAllocations, "method", file), "method");
+  assertDomainBits(includeRetiredAllocations(events, model.retiredAllocations, "event", file), "event");
   assertDomainIdAlignment(model.methods, model.events);
   assertSchemaDefinitions(model.schemas);
   assertEmptySchemaUsage(model);

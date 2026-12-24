@@ -93,6 +93,13 @@ export interface CommonRegistryItem extends RegistryItem {
   value?: number;
 }
 
+export interface RetiredAllocation {
+  kind: "method" | "event";
+  id: number;
+  domain: string;
+  bitOffset: number;
+}
+
 export interface SpecModel {
   specRoot: string;
   version: Record<string, unknown>;
@@ -104,6 +111,7 @@ export interface SpecModel {
   rpcOps: CommonRegistryItem[];
   streamProfiles: CommonRegistryItem[];
   domainRegistry: DomainRange[];
+  retiredAllocations?: RetiredAllocation[];
   methods: Method[];
   events: Event[];
   errors: ErrorCode[];

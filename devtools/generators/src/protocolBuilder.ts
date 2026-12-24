@@ -183,7 +183,8 @@ export function buildProtocolDefinitionRaw(source: ProtocolSourceModel): Record<
     events: source.events.map((event) => eventToProtocol(event, emptyNames)),
     errors: source.errors.map((error) => errorToProtocol(error, domainByHighByte)),
     capabilities: source.capabilities.map(capabilityToProtocol),
-    profiles: [...defaultProfiles(source), ...source.profiles]
+    profiles: [...defaultProfiles(source), ...source.profiles],
+    ...(source.retiredAllocations?.length ? { retiredAllocations: source.retiredAllocations } : {})
   };
 }
 

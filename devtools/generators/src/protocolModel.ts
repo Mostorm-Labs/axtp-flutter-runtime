@@ -232,6 +232,7 @@ export interface WireExample {
 }
 
 export interface ProtocolModel {
+  retiredAllocations?: import("./models.js").RetiredAllocation[];
   specRoot: string;
   sourcePath: string;
   protocol: ProtocolMetadata;

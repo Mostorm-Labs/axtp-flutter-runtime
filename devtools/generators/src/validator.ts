@@ -1,6 +1,7 @@
 import { GeneratorError } from "./errors.js";
 import { buildSourceDomainByHighByte, type DomainByHighByte } from "./domainRegistry.js";
 import type { Capability, ErrorCode, Event, Method, Schema, SpecModel } from "./models.js";
+import { includeRetiredAllocations } from "./retiredAllocations.js";
 import { hex } from "./util.js";
 
 function assertUniqueIds<T extends { id: number; name: string }>(items: T[], label: string, file: string): void {
@@ -283,8 +284,10 @@ export function validateSpec(spec: SpecModel): string[] {
   assertUniqueNames(spec.events, "event", "event_registry.yaml");
   assertRegistryDomainRanges(spec.methods, "methodId", "method_registry.yaml", [], domainByHighByte);
   assertRegistryDomainRanges(spec.events, "eventId", "event_registry.yaml", [], domainByHighByte);
-  assertDomainBitOffsets(spec.methods, "method", "method_registry.yaml");
-  assertDomainBitOffsets(spec.events, "event", "event_registry.yaml");
+  const methods = includeRetiredAllocations(spec.methods, spec.retiredAllocations, "method", "method_registry.yaml");
+  const events = includeRetiredAllocations(spec.events, spec.retiredAllocations, "event", "event_registry.yaml");
+  assertDomainBitOffsets(methods, "method", "method_registry.yaml");
+  assertDomainBitOffsets(events, "event", "event_registry.yaml");
   assertUniqueIds(spec.errors, "errorCode", "error_code.yaml");
   assertUniqueNames(spec.errors, "error", "error_code.yaml");
   assertUniqueIds(spec.capabilities, "capabilityId", "capability_registry.yaml");

@@ -12,13 +12,18 @@
 - [Capability Discovery](#capability-discovery)
 - [Methods](#methods)
   - [audio Methods](#audio-methods)
+  - [camera Methods](#camera-methods)
   - [cast Methods](#cast-methods)
   - [device Methods](#device-methods)
   - [firmware Methods](#firmware-methods)
+  - [input Methods](#input-methods)
+  - [license Methods](#license-methods)
   - [network Methods](#network-methods)
   - [signage Methods](#signage-methods)
   - [software Methods](#software-methods)
+  - [sport Methods](#sport-methods)
   - [stream Methods](#stream-methods)
+  - [system Methods](#system-methods)
   - [video Methods](#video-methods)
 - [Events](#events)
   - [audio Events](#audio-events)
@@ -28,7 +33,9 @@
   - [network Events](#network-events)
   - [signage Events](#signage-events)
   - [software Events](#software-events)
+  - [sport Events](#sport-events)
   - [stream Events](#stream-events)
+  - [system Events](#system-events)
   - [video Events](#video-events)
 - [Additional Types](#additional-types)
 - [Errors Reference](#errors-reference)
@@ -39,13 +46,18 @@
 | Domain | Methods | Events |
 | ---- | ---- | ---- |
 | audio | 9 | 4 |
-| cast | 20 | 12 |
-| device | 4 | 1 |
+| camera | 12 | 0 |
+| cast | 37 | 22 |
+| device | 5 | 1 |
 | firmware | 4 | 2 |
+| input | 2 | 0 |
+| license | 8 | 0 |
 | network | 18 | 8 |
-| signage | 5 | 1 |
+| signage | 6 | 1 |
 | software | 6 | 2 |
+| sport | 7 | 2 |
 | stream | 8 | 4 |
+| system | 8 | 1 |
 | video | 6 | 3 |
 
 ## Overview
@@ -72,7 +84,7 @@ AXTP v1 has two formal integration paths:
 
 | Path | Transports | Frame | RPC Encodings | CONTROL | STREAM |
 | ---- | ---- | ---- | ---- | ---- | ---- |
-| Standard Framed | AXTP-USB-HID<br>AXTP-TCP | STANDARD_FRAME | `JSON`, `CBOR`, `MSGPACK`, `JSON_BINARY` | Yes | Yes |
+| Standard Framed | AXTP-USB-HID<br>AXTP-TCP<br>AXTP-WEBRTC-DC | STANDARD_FRAME | `JSON`, `CBOR`, `MSGPACK`, `JSON_BINARY` | Yes | Yes |
 | WebSocket Unframed JSON | AXTP-WS-JSON<br>AXTP-WS-CLOUD-REVERSE | None | `JSON` | No | No |
 
 Compact/HID-64/BLE/UART framing is a low-bandwidth degradation path, not an AXTP v1 Core requirement. See `docs/specs/1-core/08-Low-Bandwidth-Degradation.md` for that path.
@@ -120,6 +132,7 @@ The current protocol definition exposes the connection profiles that are intende
 | AXTP-TCP | tcp | standard-framed | STANDARD_FRAME | `JSON`, `CBOR`, `MSGPACK`, `JSON_BINARY` | Yes | Yes | TCP byte stream transport using Standard Frame magic and length parsing. |
 | AXTP-WS-JSON | websocket | unframed-json | None | `JSON` | No | No | Formal RPC-only WebSocket JSON profile using the sid/op/d envelope. |
 | AXTP-WS-CLOUD-REVERSE | websocket | unframed-json-cloud-reverse | None | `JSON` | No | No | Device initiates the WebSocket connection but remains the Logical Server. |
+| AXTP-WEBRTC-DC | webrtc-datachannel | standard-framed | STANDARD_FRAME | `JSON`, `CBOR`, `MSGPACK`, `JSON_BINARY` | Yes | Yes | Full Standard Frame only. CONTROL then RPC APP_READY; product text demultiplexing is outside AXTP. No per-input ACK. |
 
 ### Role Matrix
 
@@ -129,6 +142,7 @@ The current protocol definition exposes the connection profiles that are intende
 | AXTP-TCP | App / PC | Device | App / PC | Device | Device |
 | AXTP-WS-JSON | App / Cloud | Device / Gateway | App / Cloud | Device | Device |
 | AXTP-WS-CLOUD-REVERSE | Device | Cloud | Cloud | Device | Device |
+| AXTP-WEBRTC-DC | DataChannel initiator | DataChannel peer | Input producer | Input consumer | Input consumer |
 
 **Logical Server sends Hello.** This is true even when the device is the Physical Client in `AXTP-WS-CLOUD-REVERSE`.
 
@@ -192,13 +206,17 @@ Generated capabilities are the feature-level switches that runtimes and devices 
 | 0x0003 | protocol.payload.stream | protocol | stable | bool | - | Device supports STREAM data-plane payloads. |
 | 0x0009 | protocol.reservedRequestIdWidth | protocol | reserved | reserved | - | Historical requestId width negotiation bit; AXTP v1 fixes requestId as uint32. |
 | 0x0101 | device.info | device | draft | object | DeviceInfoCapability | Device supports read-only device information discovery. |
-| 0x0102 | device.enrollment | device | draft | object | DeviceEnrollmentCapability | Device supports pairing-code-based enrollment into backend management, enrollment state query and change, and enrollment state change notifications. |
+| 0x0102 | device.enrollment | device | draft | object | DeviceEnrollmentCapability | Device supports pairing-code-based enrollment into backend management, enrollment state query and change, device-initiated unenroll, and enrollment state change notifications. |
+| 0x0301 | system.lifecycle | system | draft | object | SystemLifecycleCapability | Device supports timed reboot and shutdown schedule query, full-replacement set, and schedule change notification. |
+| 0x0302 | system.scriptExecution | system | draft | object | ScriptExecutionCapability | All four methods require an authenticated, encrypted, authorized AXTP-WS-CLOUD-REVERSE management session in APP_READY. Verify target, current permissions and original task scope on each operation, including duplicate creates and after rebinding. Deny unauthorized access without disclosing task data. Require local opt-in, restricted execution identity and CPU, memory, process count, runtime and output limits. Never launch if controls cannot be established or substitute a privileged identity. Install independent timeout protection before launch. On startup confirmation timeout initiate cleanup immediately. Keep the slot occupied until all task processes have stopped. Disconnect does not stop tasks. Never resume execution after restart. Deduplication lasts only while records exist. Restart can lose results. Require explicit administrator confirmation of duplicate side effects before manually rerunning with a new ID. No rollback guarantee, events or STREAM. |
 | 0x0401 | firmware.update | firmware | draft | object | FirmwareUpdateCapabilities | Device supports P0 STREAM-based firmware update sessions. |
 | 0x0501 | stream.flowControl | stream | draft | object | StreamFlowControlCapabilities | Device supports common STREAM runtime flow control, statistics, abort, and clock-report diagnostics. |
+| 0x0701 | camera.exposure | camera | draft | bool | - | Supports individual camera exposure operations. Supported methods are reported through the standard method discovery mechanism. |
 | 0x0801 | video.stream | video | draft | object | VideoStreamCapabilities | Device supports real-time video STREAM setup, close, state, source state, key frame requests, and stats events. |
 | 0x0901 | audio.algorithm | audio | stable | object | AudioAlgorithmCapability | Device supports runtime audio algorithm capability discovery, configuration, reset, and change notification. |
 | 0x0902 | audio.stream | audio | draft | object | AudioStreamCapabilities | Device supports real-time audio STREAM setup, close, state, source state, and stats events. |
-| 0x0D01 | signage.playlist | signage | draft | object | SignagePlaylistCapability | Device supports digital signage playlist full sync, query, reset, playlist item URL refresh, and playlist config change notification. |
+| 0x0A01 | input.stream | input | draft | object | InputStreamCapability | Supports explicitly typed receiver-to-source input; format and actual native features are negotiated once on open. |
+| 0x0D01 | signage.playlist | signage | draft | object | SignagePlaylistCapability | Device supports digital signage playlist full sync, query, reset, playlist item URL refresh, playlist item refresh, and playlist config change notification. |
 | 0x0E01 | network.interface | network | draft | object | NetworkInterfaceCapability | Device supports network interface enumeration and state observation. |
 | 0x0E02 | network.ip | network | draft | object | NetworkIpCapability | Device supports IP configuration query, update, and change notification. |
 | 0x0E03 | network.wifi | network | draft | object | NetworkWifiCapabilities | Device supports Wi-Fi station profile, scan, connection, and state operations. |
@@ -210,8 +228,23 @@ Generated capabilities are the feature-level switches that runtimes and devices 
 | 0x1605 | cast.backend | cast | draft | object | CastBackendCapability | Device supports cast backend status query and restart control. |
 | 0x1606 | cast.flowControl | cast | draft | object | CastFlowControlCapability | Device supports receiver-local cast render fps, queue, drop, overlay, and diagnostics control. |
 | 0x1607 | cast.status | cast | draft | object | CastStatusCapability | Device supports current cast receiver status snapshot query. |
+| 0x1608 | cast.presentation | cast | draft | object | CastPresentationCapability | Optional concurrent receiver/session projection, atomic snapshots and exact presentation targets. |
+| 0x1609 | cast.audioPolicy | cast | draft | object | CastAudioPolicyCapability | Optional explicit per-session audio intent and separate effective participation reporting. |
+| 0x160A | cast.controlOperations | cast | draft | object | CastControlOperationsCapability | Optional asynchronous operation query and bounded same-intent deduplication/retention guarantees. |
+| 0x160B | cast.presentationSettings | cast | draft | object | CastPresentationSettingsCapability | Optional one-field host settings with declared live/restart behavior, independent synchronization and truthful field-only persistence/application results. |
+| 0x160C | cast.webcastBackend | cast | draft | object | CastWebCastBackendCapability | Optional secret-free WebCast cloud/local backend state query and independent full-state changes. |
+| 0x160D | cast.meetingPresentation | cast | draft | object | CastMeetingPresentationCapability | Optional fixed main-plus-preview view with exact focus control and independently remembered audio-follow preference. |
+| 0x160E | cast.airplayControl | cast | draft | object | CastAirPlayControlCapability | Secret-free AirPlay authentication and discovery observation with live rename. |
+| 0x160F | cast.touchback | cast | draft | object | CastTouchbackCapability | Per-target input gate and presentation policy; event semantics are explicit and AirPlay is excluded. |
+| 0x1610 | cast.receiverSettings | cast | draft | bool | - | Optional receiver preference methods discovered by name. The state declares supported restart-only fields and current save availability. |
 | 0x1701 | software.config | software | draft | object | SoftwareConfigCapability | Device supports reading, setting, and resetting the runtime configuration of software objects (such as the Launcher) and emitting configuration change notifications. |
 | 0x1702 | software.updatePolicy | software | draft | object | SoftwareUpdatePolicyCapability | Device supports reading, setting, and resetting the automatic update policy of software objects (such as the Launcher) and emitting update policy change notifications. |
+| 0x1801 | sport.eventDetection | sport | draft | object | SportEventDetectionCapabilities | Device supports cross-sport event detection capability discovery, per-sport toggle control, runtime state events, and unified sport event delivery. |
+| 0x1802 | sport.basketball | sport | draft | object | SportBasketballCapability | Device supports basketball shot and goal event semantics through sport.eventDetection. |
+| 0x1901 | license.registration | license | draft | object | LicenseRegistrationCapabilities | Device registers its identity after successful connection identification and accepts credentials that the platform issues asynchronously from its online plan evaluation. |
+| 0x1902 | license.credentialDelivery | license | draft | object | LicenseCredentialDeliveryCapabilities | Device receives signed credentials, verifies and installs them atomically, and reports delivery receipts. |
+| 0x1903 | license.reconciliation | license | draft | object | LicenseReconciliationCapabilities | Device persists the held credential version pair and reports it for reconciliation and pre-delivery probes. |
+| 0x1904 | license.planSelfService | license | draft | object | LicensePlanSelfServiceCapabilities | Device supports querying its effective plan and applying for a trial over AXTP without user login. User-initiated trial expiry reminders are optional. |
 
 ## Generated Method Index
 
@@ -220,13 +253,18 @@ The generated registry groups methods by domain. Each method keeps a stable `bit
 | Domain | Methods |
 | ---- | ---- |
 | audio | 1: audio.getAlgorithmConfig<br>2: audio.setAlgorithmConfig<br>0: audio.getAlgorithmCapabilities<br>3: audio.resetAlgorithmConfig<br>4: audio.getStreamCapabilities<br>5: audio.openStream<br>6: audio.closeStream<br>7: audio.getStreamState<br>8: audio.getStreamSourceState |
-| cast | 0: cast.getSession<br>1: cast.stopSession<br>2: cast.getAirPlayName<br>3: cast.setAirPlayName<br>4: cast.getAudio<br>5: cast.setAudio<br>6: cast.setMuted<br>7: cast.getPinCodeConfig<br>8: cast.setPinCodeConfig<br>9: cast.setPinCode<br>10: cast.getWindowState<br>11: cast.setWindowState<br>12: cast.getBackendStatus<br>13: cast.restartBackend<br>14: cast.getFlowControlState<br>15: cast.setRenderFps<br>16: cast.setFlowPolicy<br>17: cast.getStatus<br>18: cast.setAudioDelay<br>19: cast.setVideoStreamParams |
-| device | 0: device.getInfo<br>1: device.getPairingCode<br>2: device.getEnrollmentState<br>3: device.setEnrollmentState |
+| camera | 0: camera.getExposureMode<br>1: camera.setExposureMode<br>2: camera.getExposureIso<br>3: camera.setExposureIso<br>4: camera.getExposureShutter<br>5: camera.setExposureShutter<br>6: camera.getExposureCompensation<br>7: camera.setExposureCompensation<br>8: camera.getExposureLock<br>9: camera.setExposureLock<br>10: camera.getFacePriorityMetering<br>11: camera.setFacePriorityMetering |
+| cast | 0: cast.getSession<br>1: cast.stopSession<br>2: cast.getAirPlayName<br>3: cast.setAirPlayName<br>4: cast.getAudio<br>5: cast.setAudio<br>6: cast.setMuted<br>7: cast.getPinCodeConfig<br>8: cast.setPinCodeConfig<br>9: cast.setPinCode<br>10: cast.getWindowState<br>11: cast.setWindowState<br>12: cast.getBackendStatus<br>13: cast.restartBackend<br>14: cast.getFlowControlState<br>15: cast.setRenderFps<br>16: cast.setFlowPolicy<br>17: cast.getStatus<br>18: cast.setAudioDelay<br>19: cast.setVideoStreamParams<br>20: cast.getControlCapabilities<br>21: cast.stopPresentation<br>22: cast.setSessionAudioEnabled<br>23: cast.getControlOperation<br>24: cast.setPresentationSettings<br>25: cast.getWebCastBackendState<br>26: cast.setPresentationFocus<br>27: cast.getTouchbackState<br>28: cast.setTouchbackEnabled<br>30: cast.setTouchbackResolutionPreference<br>31: cast.getInputMode<br>32: cast.setInputMode<br>33: cast.getTouchbackMaster<br>34: cast.setTouchbackMaster<br>35: cast.getReceiverSettings<br>36: cast.setReceiverSettings<br>37: cast.restoreReceiverSettings |
+| device | 0: device.getInfo<br>1: device.getPairingCode<br>2: device.getEnrollmentState<br>3: device.setEnrollmentState<br>4: device.unenroll |
 | firmware | 0: firmware.getUpdateCapabilities<br>1: firmware.beginUpdate<br>3: firmware.getUpdateState<br>2: firmware.finishUpdate |
+| input | 0: input.openStream<br>1: input.closeStream |
+| license | 0: license.registerIdentity<br>1: license.reportReceipt<br>2: license.reconcile<br>3: license.deliverCredential<br>4: license.resolveCredential<br>5: license.applyTrial<br>6: license.getCurrentPlan<br>7: license.requestTrialExpiryReminder |
 | network | 2: network.getIpConfig<br>3: network.setIpConfig<br>5: network.getWifiConfig<br>6: network.setWifiConfig<br>7: network.scanWifi<br>8: network.connectWifi<br>9: network.disconnectWifi<br>10: network.getWifiState<br>12: network.getApConfig<br>13: network.setApConfig<br>15: network.startAp<br>16: network.stopAp<br>14: network.getApState<br>0: network.getInterfaces<br>1: network.getInterfaceInfo<br>4: network.getWifiCapabilities<br>11: network.getApCapabilities<br>17: network.getApClients |
-| signage | 0: signage.getPlaylistCapabilities<br>1: signage.getPlaylistConfig<br>2: signage.setPlaylistConfig<br>3: signage.resetPlaylistConfig<br>4: signage.getPlaylistItemUrl |
+| signage | 0: signage.getPlaylistCapabilities<br>1: signage.getPlaylistConfig<br>2: signage.setPlaylistConfig<br>3: signage.resetPlaylistConfig<br>4: signage.getPlaylistItemUrl<br>5: signage.getPlaylistItem |
 | software | 0: software.getConfig<br>1: software.setConfig<br>2: software.resetConfig<br>3: software.getUpdatePolicy<br>4: software.setUpdatePolicy<br>5: software.resetUpdatePolicy |
+| sport | 0: sport.getEventDetectionCapabilities<br>1: sport.getEventDetectionConfig<br>2: sport.setEventDetectionConfig<br>3: sport.getGoalShotWatermarkConfig<br>4: sport.setGoalShotWatermarkConfig<br>5: sport.getEventClipConfig<br>6: sport.setEventClipConfig |
 | stream | 0: stream.getCapabilities<br>1: stream.getState<br>2: stream.getStats<br>3: stream.ack<br>4: stream.windowUpdate<br>5: stream.pause<br>6: stream.resume<br>7: stream.abort |
+| system | 0: system.getRebootSchedule<br>1: system.setRebootSchedule<br>2: system.getShutdownSchedule<br>3: system.setShutdownSchedule<br>4: system.getScriptExecutionCapabilities<br>5: system.createScriptExecution<br>6: system.getScriptExecution<br>7: system.cancelScriptExecution |
 | video | 1: video.openStream<br>2: video.closeStream<br>3: video.getStreamState<br>0: video.getStreamCapabilities<br>4: video.getStreamSourceState<br>5: video.requestKeyFrame |
 
 # Methods
@@ -621,6 +659,385 @@ Type: `AudioStreamSourceState`
 
 ---
 
+## camera Methods
+
+### Methods in this domain
+
+- [camera.getExposureMode](#cameragetexposuremode)
+- [camera.setExposureMode](#camerasetexposuremode)
+- [camera.getExposureIso](#cameragetexposureiso)
+- [camera.setExposureIso](#camerasetexposureiso)
+- [camera.getExposureShutter](#cameragetexposureshutter)
+- [camera.setExposureShutter](#camerasetexposureshutter)
+- [camera.getExposureCompensation](#cameragetexposurecompensation)
+- [camera.setExposureCompensation](#camerasetexposurecompensation)
+- [camera.getExposureLock](#cameragetexposurelock)
+- [camera.setExposureLock](#camerasetexposurelock)
+- [camera.getFacePriorityMetering](#cameragetfaceprioritymetering)
+- [camera.setFacePriorityMetering](#camerasetfaceprioritymetering)
+
+---
+
+### camera.getExposureMode
+
+Read the device's current exposure mode. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+
+- Method ID: `0x070D`
+- Domain: `camera`
+- bitOffset: `0`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `CameraExposureMode`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| mode | Enum | 0x01 | Automatic or manual exposure mode. | enum=auto/manual | N/A |
+
+---
+
+### camera.setExposureMode
+
+Set the exposure mode independently. On entry to automatic exposure the device MUST maintain mutual exclusion of exposure lock and face-priority metering. The device determines parameter values retained or restored on mode changes. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+
+- Method ID: `0x070E`
+- Domain: `camera`
+- bitOffset: `1`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`
+
+#### Request Fields
+
+Type: `CameraExposureMode`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| mode | Enum | 0x01 | Automatic or manual exposure mode. | enum=auto/manual | N/A |
+
+#### Response Fields
+
+Type: `Empty`
+
+No fields.
+
+---
+
+### camera.getExposureIso
+
+Read the current ISO value provided by the device. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+
+- Method ID: `0x070F`
+- Domain: `camera`
+- bitOffset: `2`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `CameraExposureIso`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| iso | UInt16 | 0x01 | ISO sensitivity. Valid values are exactly 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, and 3200. In-range integers outside this list are invalid. | min=100, max=3200 | N/A |
+
+---
+
+### camera.setExposureIso
+
+Set the ISO to one of the declared ISO steps. This operation is supported only in manual exposure mode. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+
+- Method ID: `0x0710`
+- Domain: `camera`
+- bitOffset: `3`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `OUT_OF_RANGE`
+
+#### Request Fields
+
+Type: `CameraExposureIso`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| iso | UInt16 | 0x01 | ISO sensitivity. Valid values are exactly 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, and 3200. In-range integers outside this list are invalid. | min=100, max=3200 | N/A |
+
+#### Response Fields
+
+Type: `Empty`
+
+No fields.
+
+---
+
+### camera.getExposureShutter
+
+Read the current shutter time as the denominator of a reciprocal second. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+
+- Method ID: `0x0711`
+- Domain: `camera`
+- bitOffset: `4`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `CameraExposureShutter`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| shutterDenominator | UInt16 | 0x01 | A value n means a shutter time of 1/n seconds. Valid values are exactly 30, 40, 50, 60, 80, 100, 120, 160, 200, 240, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, and 8000. In-range integers outside this list are invalid. | min=30, max=8000 | N/A |
+
+---
+
+### camera.setExposureShutter
+
+Set the shutter time to one of the declared reciprocal-second steps. This operation is supported only in manual exposure mode. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+
+- Method ID: `0x0712`
+- Domain: `camera`
+- bitOffset: `5`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `OUT_OF_RANGE`
+
+#### Request Fields
+
+Type: `CameraExposureShutter`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| shutterDenominator | UInt16 | 0x01 | A value n means a shutter time of 1/n seconds. Valid values are exactly 30, 40, 50, 60, 80, 100, 120, 160, 200, 240, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, and 8000. In-range integers outside this list are invalid. | min=30, max=8000 | N/A |
+
+#### Response Fields
+
+Type: `Empty`
+
+No fields.
+
+---
+
+### camera.getExposureCompensation
+
+Read the current exposure compensation on the device's 0 through 100 scale. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+
+- Method ID: `0x0713`
+- Domain: `camera`
+- bitOffset: `6`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `CameraExposureCompensation`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| compensation | UInt8 | 0x01 | Exposure compensation as an integer on the device's 0 through 100 scale. | min=0, max=100 | N/A |
+
+---
+
+### camera.setExposureCompensation
+
+Set exposure compensation in automatic exposure mode. Return INVALID_STATE while exposure lock is enabled. Face-priority metering does not prevent compensation changes. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+
+- Method ID: `0x0714`
+- Domain: `camera`
+- bitOffset: `7`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `OUT_OF_RANGE`, `INVALID_STATE`
+
+#### Request Fields
+
+Type: `CameraExposureCompensation`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| compensation | UInt8 | 0x01 | Exposure compensation as an integer on the device's 0 through 100 scale. | min=0, max=100 | N/A |
+
+#### Response Fields
+
+Type: `Empty`
+
+No fields.
+
+---
+
+### camera.getExposureLock
+
+Read whether exposure lock is enabled. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+
+- Method ID: `0x0715`
+- Domain: `camera`
+- bitOffset: `8`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `CameraExposureSwitch`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| enabled | UInt8 | 0x01 | 0 disables and 1 enables the exposure switch selected by the method. | min=0, max=1 | N/A |
+
+---
+
+### camera.setExposureLock
+
+Set exposure lock in automatic exposure mode. Return INVALID_STATE while face-priority metering is enabled. While exposure lock is enabled, compensation and face-priority metering writes are blocked. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+
+- Method ID: `0x0716`
+- Domain: `camera`
+- bitOffset: `9`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `OUT_OF_RANGE`, `INVALID_STATE`
+
+#### Request Fields
+
+Type: `CameraExposureSwitch`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| enabled | UInt8 | 0x01 | 0 disables and 1 enables the exposure switch selected by the method. | min=0, max=1 | N/A |
+
+#### Response Fields
+
+Type: `Empty`
+
+No fields.
+
+---
+
+### camera.getFacePriorityMetering
+
+Read whether face-priority metering is enabled. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+
+- Method ID: `0x0717`
+- Domain: `camera`
+- bitOffset: `10`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `CameraExposureSwitch`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| enabled | UInt8 | 0x01 | 0 disables and 1 enables the exposure switch selected by the method. | min=0, max=1 | N/A |
+
+---
+
+### camera.setFacePriorityMetering
+
+Set face-priority metering in automatic exposure mode. Return INVALID_STATE while exposure lock is enabled. While face-priority metering is enabled, exposure lock writes are blocked and compensation remains writable. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+
+- Method ID: `0x0718`
+- Domain: `camera`
+- bitOffset: `11`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `camera.exposure`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `OUT_OF_RANGE`, `INVALID_STATE`
+
+#### Request Fields
+
+Type: `CameraExposureSwitch`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| enabled | UInt8 | 0x01 | 0 disables and 1 enables the exposure switch selected by the method. | min=0, max=1 | N/A |
+
+#### Response Fields
+
+Type: `Empty`
+
+No fields.
+
+---
+
 ## cast Methods
 
 ### Methods in this domain
@@ -645,6 +1062,23 @@ Type: `AudioStreamSourceState`
 - [cast.getStatus](#castgetstatus)
 - [cast.setAudioDelay](#castsetaudiodelay)
 - [cast.setVideoStreamParams](#castsetvideostreamparams)
+- [cast.getControlCapabilities](#castgetcontrolcapabilities)
+- [cast.stopPresentation](#caststoppresentation)
+- [cast.setSessionAudioEnabled](#castsetsessionaudioenabled)
+- [cast.getControlOperation](#castgetcontroloperation)
+- [cast.setPresentationSettings](#castsetpresentationsettings)
+- [cast.getWebCastBackendState](#castgetwebcastbackendstate)
+- [cast.setPresentationFocus](#castsetpresentationfocus)
+- [cast.getTouchbackState](#castgettouchbackstate)
+- [cast.setTouchbackEnabled](#castsettouchbackenabled)
+- [cast.setTouchbackResolutionPreference](#castsettouchbackresolutionpreference)
+- [cast.getInputMode](#castgetinputmode)
+- [cast.setInputMode](#castsetinputmode)
+- [cast.getTouchbackMaster](#castgettouchbackmaster)
+- [cast.setTouchbackMaster](#castsettouchbackmaster)
+- [cast.getReceiverSettings](#castgetreceiversettings)
+- [cast.setReceiverSettings](#castsetreceiversettings)
+- [cast.restoreReceiverSettings](#castrestorereceiversettings)
 
 ---
 
@@ -712,7 +1146,7 @@ Type: `CastStopSessionParams`
 
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
-| ?sessionId | String | 0x01 | Optional receiver-local session id; omitted means current active session. | maxLength=128 | Omit if not used. |
+| ?sessionId | String | 0x01 | Optional receiver-local session id; omitted stops all connections and authentication requests existing at the host execution boundary, without stopping listeners. | maxLength=128 | Omit if not used. |
 | ?reason | Enum | 0x02 | Caller-visible reason for stopping the session. | enum=externalRequest/localUi/backendRestart/shutdown/unknown | Omit if not used. |
 | ?force | Boolean | 0x03 | Whether the receiver may force backend/session cleanup. | None | Default: false |
 
@@ -958,6 +1392,9 @@ Type: `CastGetPinCodeConfigParams`
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
 | ?includeSecret | Boolean | 0x01 | Whether authorized clients request plaintext PIN material. | None | Default: false |
+| ?protocol | Enum | 0x02 | Code owner to query; omitted means AirPlay for legacy compatibility. | enum=airplay/webcast | Omit if not used. |
+| ?includeSensitive | Boolean | 0x03 | Legacy alias of includeSecret; either true requests secret material. | None | Omit if not used. |
+| ?attemptId | String | 0x04 | Exact AirPlay authentication attempt; canonical decimal uint64 string. | maxLength=20 | Omit if not used. |
 
 #### Response Fields
 
@@ -976,6 +1413,11 @@ Type: `CastPinCodeConfig`
 | ?changedFields | Array<String> | 0x09 | Field names changed by the latest operation or event. | array.itemType=string | Omit if not used. |
 | ?updatedAt | String | 0x0A | Timestamp for this PIN state. | maxLength=64 | Omit if not used. |
 | ?redacted | Boolean | 0x0B | Whether sensitive fields were withheld in this snapshot. | None | Omit if not used. |
+| ?protocol | Enum | 0x0C | Credential owner, independent of the currently playing protocol. | enum=airplay/webcast | Omit if not used. |
+| ?backend | Enum | 0x0D | Selected WebCast backend for new joins; none means no usable backend. | enum=cloud/local/none | Omit if not used. |
+| ?challenges | Array<CastPinCodeChallenge> | 0x0E | Active AirPlay challenges; plaintext only when requested or in dedicated PIN events. | array.itemType=CastPinCodeChallenge | Omit if not used. |
+| ?scope | Enum | 0x0F | Access is the prepared code for future joins; challenge is an exact in-flight authentication request. | enum=access/challenge | Omit if not used. |
+| ?codeGeneration | String | 0x10 | Canonical decimal uint64 credential generation, independent of repeated digit values. | maxLength=20 | Omit if not used. |
 
 ---
 
@@ -1021,6 +1463,11 @@ Type: `CastPinCodeConfig`
 | ?changedFields | Array<String> | 0x09 | Field names changed by the latest operation or event. | array.itemType=string | Omit if not used. |
 | ?updatedAt | String | 0x0A | Timestamp for this PIN state. | maxLength=64 | Omit if not used. |
 | ?redacted | Boolean | 0x0B | Whether sensitive fields were withheld in this snapshot. | None | Omit if not used. |
+| ?protocol | Enum | 0x0C | Credential owner, independent of the currently playing protocol. | enum=airplay/webcast | Omit if not used. |
+| ?backend | Enum | 0x0D | Selected WebCast backend for new joins; none means no usable backend. | enum=cloud/local/none | Omit if not used. |
+| ?challenges | Array<CastPinCodeChallenge> | 0x0E | Active AirPlay challenges; plaintext only when requested or in dedicated PIN events. | array.itemType=CastPinCodeChallenge | Omit if not used. |
+| ?scope | Enum | 0x0F | Access is the prepared code for future joins; challenge is an exact in-flight authentication request. | enum=access/challenge | Omit if not used. |
+| ?codeGeneration | String | 0x10 | Canonical decimal uint64 credential generation, independent of repeated digit values. | maxLength=20 | Omit if not used. |
 
 ---
 
@@ -1065,6 +1512,11 @@ Type: `CastPinCodeConfig`
 | ?changedFields | Array<String> | 0x09 | Field names changed by the latest operation or event. | array.itemType=string | Omit if not used. |
 | ?updatedAt | String | 0x0A | Timestamp for this PIN state. | maxLength=64 | Omit if not used. |
 | ?redacted | Boolean | 0x0B | Whether sensitive fields were withheld in this snapshot. | None | Omit if not used. |
+| ?protocol | Enum | 0x0C | Credential owner, independent of the currently playing protocol. | enum=airplay/webcast | Omit if not used. |
+| ?backend | Enum | 0x0D | Selected WebCast backend for new joins; none means no usable backend. | enum=cloud/local/none | Omit if not used. |
+| ?challenges | Array<CastPinCodeChallenge> | 0x0E | Active AirPlay challenges; plaintext only when requested or in dedicated PIN events. | array.itemType=CastPinCodeChallenge | Omit if not used. |
+| ?scope | Enum | 0x0F | Access is the prepared code for future joins; challenge is an exact in-flight authentication request. | enum=access/challenge | Omit if not used. |
+| ?codeGeneration | String | 0x10 | Canonical decimal uint64 credential generation, independent of repeated digit values. | maxLength=20 | Omit if not used. |
 
 ---
 
@@ -1392,7 +1844,7 @@ Return a current cast receiver snapshot for UI reload, reconnect, or event-loss 
 - Encodings: `json`, `tlv`
 - Required Capabilities: `cast.status`
 - Possible Events: `None`
-- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `UNAVAILABLE`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `UNAVAILABLE`, `NOT_SUPPORTED`
 
 #### Request Fields
 
@@ -1402,6 +1854,7 @@ Type: `CastGetStatusParams`
 | ---- | :---: | :---: | ---- | :---: | ---- |
 | ?include | Array<String> | 0x01 | Optional status sections to include. | array.itemType=string | Omit if not used. |
 | ?includeSensitive | Boolean | 0x02 | Whether authorized callers request sensitive summary fields. | None | Default: false |
+| ?controlVersion | UInt32 | 0x03 | Explicit multi-control version; v1 unifiedControl requires a complete atomic six-section projection. Unknown versions return NOT_SUPPORTED. | None | Omit if not used. |
 
 #### Response Fields
 
@@ -1418,6 +1871,15 @@ Type: `CastStatus`
 | ?flowControl | CastFlowControlState | 0x07 | Flow control summary. | None | Omit if not used. |
 | sampledAt | String | 0x08 | Timestamp for this status snapshot. | maxLength=64 | N/A |
 | ?redacted | Boolean | 0x09 | Whether any sensitive snapshot fields were withheld. | None | Omit if not used. |
+| ?controlSync | CastControlSnapshotCursor | 0x0A | Required with requested v1 sections; atomic capture revision and published event barrier in one runtime epoch. | None | Omit if not used. |
+| ?receivers | Array<CastReceiverState> | 0x0B | Required in v1 unifiedControl; full bounded receiver set including disabled and failed receivers. | array.itemType=CastReceiverState | Omit if not used. |
+| ?sessions | Array<CastMultiSessionState> | 0x0C | Required in v1 unifiedControl; full bounded current session set, possibly empty, captured with slots and audio. | array.itemType=CastMultiSessionState | Omit if not used. |
+| ?presentation | CastPresentationState | 0x0D | Required in v1 unifiedControl; does not replace old single-source summaries. | None | Omit if not used. |
+| ?audioPolicy | CastAudioPolicyState | 0x0E | Required in v1 unifiedControl; selected intent and effective participation are separate from legacy audio. | None | Omit if not used. |
+| ?presentationSettings | CastPresentationSettingsState | 0x0F | Required only when P1 is supported and explicitly requested; combined P0/P1 capture shares one host commit boundary and keeps independent event barriers. | None | Omit if not used. |
+| ?webcastBackend | CastWebCastBackendSnapshot | 0x10 | Explicit optional backend snapshot with its own barrier; not implied by unifiedControl or settings. | None | Omit if not used. |
+| ?airplay | CastAirPlayControlState | 0x11 | Secret-free discovery and authentication state at the P0 snapshot boundary. | None | Omit if not used. |
+| ?touchback | Array<CastTouchbackState> | 0x12 | Per-target Touchback state; omitted for AirPlay-only receivers. | array.itemType=CastTouchbackState | Omit if not used. |
 
 ---
 
@@ -1505,6 +1967,739 @@ Type: `CastSetVideoStreamParamsResult`
 
 ---
 
+### cast.getControlCapabilities
+
+Discover supported control versions, runtime epoch and bounded multi-presentation guarantees before selecting a version.
+
+- Method ID: `0x1615`
+- Domain: `cast`
+- bitOffset: `20`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `cast.presentation`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `CastControlCapabilities`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| supportedControlVersions | Array<UInt32> | 0x01 | Explicit supported control versions. | array.itemType=uint32 | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case UUID for this host lifetime. | maxLength=36 | N/A |
+| methods | Array<String> | 0x03 | Actual registered method names supported by this instance. | array.itemType=string | N/A |
+| events | Array<String> | 0x04 | Actual feature event names supported by this instance. | array.itemType=string | N/A |
+| statusSections | Array<String> | 0x05 | Actual supported status section names. | array.itemType=string | N/A |
+| ?presentation | CastPresentationCapability | 0x06 | Required when cast.presentation is supported. | None | Omit if not used. |
+| ?audioPolicy | CastAudioPolicyCapability | 0x07 | Required when cast.audioPolicy is supported. | None | Omit if not used. |
+| ?operations | CastControlOperationsCapability | 0x08 | Required when cast.controlOperations is supported. | None | Omit if not used. |
+| ?profileHints | Array<String> | 0x09 | Non-secret host profile hints; not media profiles or implicit defaults. | array.itemType=string | Omit if not used. |
+| ?presentationSettings | CastPresentationSettingsCapability | 0x0A | Required iff P1 is supported together with its method/event/status section; absence does not imply support. | None | Omit if not used. |
+| ?webcastBackend | CastWebCastBackendCapability | 0x0B | Required iff this independent backend method/event/status section is supported. | None | Omit if not used. |
+| ?meetingPresentation | CastMeetingPresentationCapability | 0x0C | Explicit optional meeting focus and policy support. | None | Omit if not used. |
+| ?airplayControl | CastAirPlayControlCapability | 0x0D | Secret-free authentication and discovery observation. | None | Omit if not used. |
+| ?touchback | CastTouchbackCapability | 0x0E | Required when cast.touchback is supported; never advertised for AirPlay-only presentation targets. | None | Omit if not used. |
+
+---
+
+### cast.stopPresentation
+
+Withdraw one exact presentation after atomic owner-side fence validation; success returns an admitted operation, not receiver shutdown.
+
+- Method ID: `0x1616`
+- Domain: `cast`
+- bitOffset: `21`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `cast.presentation`, `cast.controlOperations`
+- Possible Events: `cast.sessionsChanged`, `cast.presentationChanged`, `cast.audioPolicyChanged`, `cast.controlOperationChanged`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `BUSY`, `UNAVAILABLE`, `INTERNAL_ERROR`
+
+#### Request Fields
+
+Type: `CastStopPresentationParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Explicit selected control version; P0 uses 1. | None | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case UUID of the targeted runtime epoch. | maxLength=36 | N/A |
+| clientInstanceId | String | 0x03 | Canonical lower-case client UUID; not authorization. | maxLength=36 | N/A |
+| commandId | String | 0x04 | Canonical lower-case UUID identifying one user intent. | maxLength=36 | N/A |
+| target | CastControlTarget | 0x05 | Original exact target checked atomically at mutation after admission. | None | N/A |
+| ?reason | String | 0x06 | Optional non-secret withdrawal reason. | maxLength=64 | Omit if not used. |
+
+#### Response Fields
+
+Type: `CastControlOperation`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| operationId | String | 0x01 | Nonempty opaque operation record ID; not media session identity. | maxLength=128 | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case runtime epoch UUID. | maxLength=36 | N/A |
+| clientInstanceId | String | 0x03 | Canonical lower-case UUID of the submitting client. | maxLength=36 | N/A |
+| commandId | String | 0x04 | Canonical lower-case original intent UUID. | maxLength=36 | N/A |
+| kind | Enum | 0x05 | Intent kind; settings is a global P1 operation with settingsResult and no presentation target. | enum=stopPresentation/setSessionAudioEnabled/setPresentationSettings/setPresentationFocus | N/A |
+| state | Enum | 0x06 | Admission or truthful terminal result; queued is not media success. | enum=queued/applied/rejected/failed | N/A |
+| submittedAt | String | 0x07 | UTC RFC3339 submission display time; expiry uses host monotonic time. | maxLength=64 | N/A |
+| ?target | CastControlTarget | 0x08 | Required for both P0 per-session kinds and retains the original exact target; omitted for P1 settings. | None | Omit if not used. |
+| ?completedAt | String | 0x09 | UTC RFC3339 time required for applied/rejected/failed. | maxLength=64 | Omit if not used. |
+| ?appliedRevision | String | 0x0A | Canonical decimal uint64 string required iff a P0 logical control commit occurred; settings-only metadata uses settingsResult.settingsRevision instead. | maxLength=20 | Omit if not used. |
+| ?statusCode | UInt32 | 0x0B | Required terminal standard AXTP status code; applied uses SUCCESS and failures use non-success. | None | Omit if not used. |
+| ?outcomeReason | String | 0x0C | Required terminal bounded business reason; not a new numeric error space and never secret data. | maxLength=64 | Omit if not used. |
+| ?ownerCleanup | Enum | 0x0D | Cleanup observation at terminalization for the target owner only; not entire receiver exit. | enum=notApplicable/pending/complete/failed | Omit if not used. |
+| ?settingsResult | CastPresentationSettingsOperationResult | 0x0E | Required for kind=setPresentationSettings including queued/rejected/failed; reports configuration/application/persistence separately. | None | Omit if not used. |
+
+---
+
+### cast.setSessionAudioEnabled
+
+Set explicit enabled intent for one exact presented session; effective audio participation is reported separately.
+
+- Method ID: `0x1617`
+- Domain: `cast`
+- bitOffset: `22`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `cast.audioPolicy`, `cast.controlOperations`
+- Possible Events: `cast.audioPolicyChanged`, `cast.controlOperationChanged`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `BUSY`, `UNAVAILABLE`, `INTERNAL_ERROR`
+
+#### Request Fields
+
+Type: `CastSetSessionAudioEnabledParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Explicit selected control version; P0 uses 1. | None | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case UUID of the targeted runtime epoch. | maxLength=36 | N/A |
+| clientInstanceId | String | 0x03 | Canonical lower-case client UUID; not authorization. | maxLength=36 | N/A |
+| commandId | String | 0x04 | Canonical lower-case UUID identifying one user intent. | maxLength=36 | N/A |
+| target | CastControlTarget | 0x05 | Original exact target checked atomically at mutation. | None | N/A |
+| enabled | Boolean | 0x06 | Explicit desired intent; applied does not imply effective playback. | None | N/A |
+
+#### Response Fields
+
+Type: `CastControlOperation`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| operationId | String | 0x01 | Nonempty opaque operation record ID; not media session identity. | maxLength=128 | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case runtime epoch UUID. | maxLength=36 | N/A |
+| clientInstanceId | String | 0x03 | Canonical lower-case UUID of the submitting client. | maxLength=36 | N/A |
+| commandId | String | 0x04 | Canonical lower-case original intent UUID. | maxLength=36 | N/A |
+| kind | Enum | 0x05 | Intent kind; settings is a global P1 operation with settingsResult and no presentation target. | enum=stopPresentation/setSessionAudioEnabled/setPresentationSettings/setPresentationFocus | N/A |
+| state | Enum | 0x06 | Admission or truthful terminal result; queued is not media success. | enum=queued/applied/rejected/failed | N/A |
+| submittedAt | String | 0x07 | UTC RFC3339 submission display time; expiry uses host monotonic time. | maxLength=64 | N/A |
+| ?target | CastControlTarget | 0x08 | Required for both P0 per-session kinds and retains the original exact target; omitted for P1 settings. | None | Omit if not used. |
+| ?completedAt | String | 0x09 | UTC RFC3339 time required for applied/rejected/failed. | maxLength=64 | Omit if not used. |
+| ?appliedRevision | String | 0x0A | Canonical decimal uint64 string required iff a P0 logical control commit occurred; settings-only metadata uses settingsResult.settingsRevision instead. | maxLength=20 | Omit if not used. |
+| ?statusCode | UInt32 | 0x0B | Required terminal standard AXTP status code; applied uses SUCCESS and failures use non-success. | None | Omit if not used. |
+| ?outcomeReason | String | 0x0C | Required terminal bounded business reason; not a new numeric error space and never secret data. | maxLength=64 | Omit if not used. |
+| ?ownerCleanup | Enum | 0x0D | Cleanup observation at terminalization for the target owner only; not entire receiver exit. | enum=notApplicable/pending/complete/failed | Omit if not used. |
+| ?settingsResult | CastPresentationSettingsOperationResult | 0x0E | Required for kind=setPresentationSettings including queued/rejected/failed; reports configuration/application/persistence separately. | None | Omit if not used. |
+
+---
+
+### cast.getControlOperation
+
+Query the original intent by runtime, client and command identity; NOT_FOUND means unknown outcome rather than not executed.
+
+- Method ID: `0x1618`
+- Domain: `cast`
+- bitOffset: `23`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `cast.controlOperations`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `NOT_FOUND`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `CastGetControlOperationParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Explicit selected control version; P0 uses 1. | None | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case UUID of the original runtime epoch. | maxLength=36 | N/A |
+| clientInstanceId | String | 0x03 | Original canonical lower-case client UUID. | maxLength=36 | N/A |
+| commandId | String | 0x04 | Original canonical lower-case command UUID. | maxLength=36 | N/A |
+
+#### Response Fields
+
+Type: `CastControlOperation`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| operationId | String | 0x01 | Nonempty opaque operation record ID; not media session identity. | maxLength=128 | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case runtime epoch UUID. | maxLength=36 | N/A |
+| clientInstanceId | String | 0x03 | Canonical lower-case UUID of the submitting client. | maxLength=36 | N/A |
+| commandId | String | 0x04 | Canonical lower-case original intent UUID. | maxLength=36 | N/A |
+| kind | Enum | 0x05 | Intent kind; settings is a global P1 operation with settingsResult and no presentation target. | enum=stopPresentation/setSessionAudioEnabled/setPresentationSettings/setPresentationFocus | N/A |
+| state | Enum | 0x06 | Admission or truthful terminal result; queued is not media success. | enum=queued/applied/rejected/failed | N/A |
+| submittedAt | String | 0x07 | UTC RFC3339 submission display time; expiry uses host monotonic time. | maxLength=64 | N/A |
+| ?target | CastControlTarget | 0x08 | Required for both P0 per-session kinds and retains the original exact target; omitted for P1 settings. | None | Omit if not used. |
+| ?completedAt | String | 0x09 | UTC RFC3339 time required for applied/rejected/failed. | maxLength=64 | Omit if not used. |
+| ?appliedRevision | String | 0x0A | Canonical decimal uint64 string required iff a P0 logical control commit occurred; settings-only metadata uses settingsResult.settingsRevision instead. | maxLength=20 | Omit if not used. |
+| ?statusCode | UInt32 | 0x0B | Required terminal standard AXTP status code; applied uses SUCCESS and failures use non-success. | None | Omit if not used. |
+| ?outcomeReason | String | 0x0C | Required terminal bounded business reason; not a new numeric error space and never secret data. | maxLength=64 | Omit if not used. |
+| ?ownerCleanup | Enum | 0x0D | Cleanup observation at terminalization for the target owner only; not entire receiver exit. | enum=notApplicable/pending/complete/failed | Omit if not used. |
+| ?settingsResult | CastPresentationSettingsOperationResult | 0x0E | Required for kind=setPresentationSettings including queued/rejected/failed; reports configuration/application/persistence separately. | None | Omit if not used. |
+
+---
+
+### cast.setPresentationSettings
+
+Set exactly one supported host setting with optimistic revision, bounded dedup and explicit field-only persistence; returns per-stage asynchronous results without automatic restart.
+
+- Method ID: `0x1619`
+- Domain: `cast`
+- bitOffset: `24`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `cast.presentationSettings`, `cast.controlOperations`
+- Possible Events: `cast.presentationSettingsChanged`, `cast.presentationChanged`, `cast.audioPolicyChanged`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `OUT_OF_RANGE`, `BUSY`, `UNAVAILABLE`, `INTERNAL_ERROR`
+
+#### Request Fields
+
+Type: `CastSetPresentationSettingsParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Selected control version; P1 uses 1 with separate capability. | None | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case runtime UUID; no automatic replay into a new epoch. | maxLength=36 | N/A |
+| clientInstanceId | String | 0x03 | Canonical lower-case client UUID; not authorization. | maxLength=36 | N/A |
+| commandId | String | 0x04 | Canonical lower-case UUID for this explicit settings intent. | maxLength=36 | N/A |
+| expectedSettingsRevision | String | 0x05 | Canonical decimal uint64 optimistic version; rechecked after dedup and queueing. | maxLength=20 | N/A |
+| patch | CastPresentationSettingsPatch | 0x06 | Exactly one known supported setting key; empty/multiple/unknown keys are INVALID_ARGUMENT. | None | N/A |
+| persist | Boolean | 0x07 | Explicit save choice; true saves only the patch field before configuration commit and live apply. | None | N/A |
+
+#### Response Fields
+
+Type: `CastControlOperation`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| operationId | String | 0x01 | Nonempty opaque operation record ID; not media session identity. | maxLength=128 | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case runtime epoch UUID. | maxLength=36 | N/A |
+| clientInstanceId | String | 0x03 | Canonical lower-case UUID of the submitting client. | maxLength=36 | N/A |
+| commandId | String | 0x04 | Canonical lower-case original intent UUID. | maxLength=36 | N/A |
+| kind | Enum | 0x05 | Intent kind; settings is a global P1 operation with settingsResult and no presentation target. | enum=stopPresentation/setSessionAudioEnabled/setPresentationSettings/setPresentationFocus | N/A |
+| state | Enum | 0x06 | Admission or truthful terminal result; queued is not media success. | enum=queued/applied/rejected/failed | N/A |
+| submittedAt | String | 0x07 | UTC RFC3339 submission display time; expiry uses host monotonic time. | maxLength=64 | N/A |
+| ?target | CastControlTarget | 0x08 | Required for both P0 per-session kinds and retains the original exact target; omitted for P1 settings. | None | Omit if not used. |
+| ?completedAt | String | 0x09 | UTC RFC3339 time required for applied/rejected/failed. | maxLength=64 | Omit if not used. |
+| ?appliedRevision | String | 0x0A | Canonical decimal uint64 string required iff a P0 logical control commit occurred; settings-only metadata uses settingsResult.settingsRevision instead. | maxLength=20 | Omit if not used. |
+| ?statusCode | UInt32 | 0x0B | Required terminal standard AXTP status code; applied uses SUCCESS and failures use non-success. | None | Omit if not used. |
+| ?outcomeReason | String | 0x0C | Required terminal bounded business reason; not a new numeric error space and never secret data. | maxLength=64 | Omit if not used. |
+| ?ownerCleanup | Enum | 0x0D | Cleanup observation at terminalization for the target owner only; not entire receiver exit. | enum=notApplicable/pending/complete/failed | Omit if not used. |
+| ?settingsResult | CastPresentationSettingsOperationResult | 0x0E | Required for kind=setPresentationSettings including queued/rejected/failed; reports configuration/application/persistence separately. | None | Omit if not used. |
+
+---
+
+### cast.getWebCastBackendState
+
+Read a secret-free WebCast signaling backend snapshot and independent event barrier; selection for new joins is separate from retained peers.
+
+- Method ID: `0x161A`
+- Domain: `cast`
+- bitOffset: `25`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `cast.webcastBackend`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `CastGetWebCastBackendStateParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Supported control version; this feature uses 1. | None | N/A |
+
+#### Response Fields
+
+Type: `CastWebCastBackendSnapshot`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| backendContext | CastWebCastBackendContext | 0x01 | Epoch and independent revision/event barrier committed with this state. | None | N/A |
+| state | CastWebCastBackendState | 0x02 | Complete safe backend state rather than a delta. | None | N/A |
+
+---
+
+### cast.setPresentationFocus
+
+Explicit exact-target primary or split intent with optimistic meeting revision and bounded dedup; never toggles or re-admits a source.
+
+- Method ID: `0x161B`
+- Domain: `cast`
+- bitOffset: `26`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `cast.meetingPresentation`, `cast.controlOperations`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `BUSY`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `CastSetPresentationFocusParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Explicit version uses 1. | None | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case runtime UUID. | maxLength=36 | N/A |
+| clientInstanceId | String | 0x03 | Canonical lower-case client UUID. | maxLength=36 | N/A |
+| commandId | String | 0x04 | Canonical lower-case intent UUID. | maxLength=36 | N/A |
+| target | CastControlTarget | 0x05 | Exact admitted identity; split requires current primary. | None | N/A |
+| expectedMeetingRevision | String | 0x06 | Canonical decimal uint64 optimistic meeting revision checked on owner after dedup. | maxLength=20 | N/A |
+| display | Enum | 0x07 | Explicit desired view. Focus requires current primary and supportsFocusView capability; primary restores sidebar. No toggle. | enum=sidebar/grid/focus | N/A |
+| ?sidebarPage | UInt32 | 0x08 | Explicit page optional only with primary; validated against current membership before mutation. | None | Omit if not used. |
+
+#### Response Fields
+
+Type: `CastControlOperation`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| operationId | String | 0x01 | Nonempty opaque operation record ID; not media session identity. | maxLength=128 | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case runtime epoch UUID. | maxLength=36 | N/A |
+| clientInstanceId | String | 0x03 | Canonical lower-case UUID of the submitting client. | maxLength=36 | N/A |
+| commandId | String | 0x04 | Canonical lower-case original intent UUID. | maxLength=36 | N/A |
+| kind | Enum | 0x05 | Intent kind; settings is a global P1 operation with settingsResult and no presentation target. | enum=stopPresentation/setSessionAudioEnabled/setPresentationSettings/setPresentationFocus | N/A |
+| state | Enum | 0x06 | Admission or truthful terminal result; queued is not media success. | enum=queued/applied/rejected/failed | N/A |
+| submittedAt | String | 0x07 | UTC RFC3339 submission display time; expiry uses host monotonic time. | maxLength=64 | N/A |
+| ?target | CastControlTarget | 0x08 | Required for both P0 per-session kinds and retains the original exact target; omitted for P1 settings. | None | Omit if not used. |
+| ?completedAt | String | 0x09 | UTC RFC3339 time required for applied/rejected/failed. | maxLength=64 | Omit if not used. |
+| ?appliedRevision | String | 0x0A | Canonical decimal uint64 string required iff a P0 logical control commit occurred; settings-only metadata uses settingsResult.settingsRevision instead. | maxLength=20 | Omit if not used. |
+| ?statusCode | UInt32 | 0x0B | Required terminal standard AXTP status code; applied uses SUCCESS and failures use non-success. | None | Omit if not used. |
+| ?outcomeReason | String | 0x0C | Required terminal bounded business reason; not a new numeric error space and never secret data. | maxLength=64 | Omit if not used. |
+| ?ownerCleanup | Enum | 0x0D | Cleanup observation at terminalization for the target owner only; not entire receiver exit. | enum=notApplicable/pending/complete/failed | Omit if not used. |
+| ?settingsResult | CastPresentationSettingsOperationResult | 0x0E | Required for kind=setPresentationSettings including queued/rejected/failed; reports configuration/application/persistence separately. | None | Omit if not used. |
+
+---
+
+### cast.getTouchbackState
+
+Return per-target gates, actual input lifecycle, accepted types and presentation state.
+
+- Method ID: `0x161C`
+- Domain: `cast`
+- bitOffset: `27`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `cast.touchback`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `NOT_FOUND`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `CastTouchbackTargetRequest`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| target | CastTouchbackTarget | 0x01 | Complete target identity and generation fence. | None | N/A |
+
+#### Response Fields
+
+Type: `CastTouchbackState`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| target | CastTouchbackTarget | 0x01 | Complete target identity. | None | N/A |
+| receiverOptIn | Boolean | 0x02 | Receiver-local touchback gate. | None | N/A |
+| controllerRequested | Boolean | 0x03 | Launcher/controller requested gate. | None | N/A |
+| effectiveEnabled | Boolean | 0x04 | Computed effective gate; true only when both gates allow input. | None | N/A |
+| resolutionPreference | Enum | 0x07 | Independent source quality preference; normalized input layout does not change. | enum=inherit/prefer1080p | N/A |
+| ?streamId | UInt32 | 0x08 | Active input.stream identifier. | None | Omit if not used. |
+| canvasRevision | String | 0x0A | Canvas revision bound to this target. | maxLength=128 | N/A |
+| geometryRevision | String | 0x0B | Geometry revision bound to this target. | maxLength=128 | N/A |
+| revision | String | 0x0E | Monotonic touchback state revision. | maxLength=128 | N/A |
+| ?diagnosticReason | String | 0x0F | Bounded diagnostic reason. | maxLength=256 | Omit if not used. |
+| acceptedInputTypes | Array<String> | 0x10 | Actual accepted types while active; empty otherwise. | array.itemType=string | N/A |
+| lifecycleState | Enum | 0x11 | Truthful per-target input owner lifecycle. | enum=inactive/opening/active/closing/faulted/cleanup_blocked | N/A |
+| ?format | String | 0x12 | Actual opened format when a context exists. | maxLength=64 | Omit if not used. |
+| ?resolutionState | Enum | 0x13 | Actual source-quality request state, separate from input readiness and geometry. | enum=inherit/pending/applied/degraded/unsupported/failed | Omit if not used. |
+
+---
+
+### cast.setTouchbackEnabled
+
+Set the launcher/controller touchback gate for one cast target.
+
+- Method ID: `0x161D`
+- Domain: `cast`
+- bitOffset: `28`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `cast.touchback`
+- Possible Events: `cast.touchbackChanged`
+- Possible Errors: `SUCCESS`, `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `NOT_FOUND`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `CastTouchbackEnabledRequest`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| target | CastTouchbackTarget | 0x01 | Target identity and generation fence. | None | N/A |
+| enabled | Boolean | 0x02 | Requested controller gate. | None | N/A |
+| commandId | String | 0x03 | Idempotency key. | maxLength=128 | N/A |
+
+#### Response Fields
+
+Type: `CastTouchbackState`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| target | CastTouchbackTarget | 0x01 | Complete target identity. | None | N/A |
+| receiverOptIn | Boolean | 0x02 | Receiver-local touchback gate. | None | N/A |
+| controllerRequested | Boolean | 0x03 | Launcher/controller requested gate. | None | N/A |
+| effectiveEnabled | Boolean | 0x04 | Computed effective gate; true only when both gates allow input. | None | N/A |
+| resolutionPreference | Enum | 0x07 | Independent source quality preference; normalized input layout does not change. | enum=inherit/prefer1080p | N/A |
+| ?streamId | UInt32 | 0x08 | Active input.stream identifier. | None | Omit if not used. |
+| canvasRevision | String | 0x0A | Canvas revision bound to this target. | maxLength=128 | N/A |
+| geometryRevision | String | 0x0B | Geometry revision bound to this target. | maxLength=128 | N/A |
+| revision | String | 0x0E | Monotonic touchback state revision. | maxLength=128 | N/A |
+| ?diagnosticReason | String | 0x0F | Bounded diagnostic reason. | maxLength=256 | Omit if not used. |
+| acceptedInputTypes | Array<String> | 0x10 | Actual accepted types while active; empty otherwise. | array.itemType=string | N/A |
+| lifecycleState | Enum | 0x11 | Truthful per-target input owner lifecycle. | enum=inactive/opening/active/closing/faulted/cleanup_blocked | N/A |
+| ?format | String | 0x12 | Actual opened format when a context exists. | maxLength=64 | Omit if not used. |
+| ?resolutionState | Enum | 0x13 | Actual source-quality request state, separate from input readiness and geometry. | enum=inherit/pending/applied/degraded/unsupported/failed | Omit if not used. |
+
+---
+
+### cast.setTouchbackResolutionPreference
+
+Set the touchback source-resolution preference for one cast target.
+
+- Method ID: `0x161F`
+- Domain: `cast`
+- bitOffset: `30`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `cast.touchback`
+- Possible Events: `cast.touchbackChanged`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `INVALID_STATE`, `NOT_FOUND`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `CastTouchbackResolutionRequest`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| target | CastTouchbackTarget | 0x01 | Target identity and generation fence. | None | N/A |
+| resolutionPreference | Enum | 0x02 | Requested sender source-quality preference; packet coordinates remain normalized. | enum=inherit/prefer1080p | N/A |
+| commandId | String | 0x03 | Idempotency key. | maxLength=128 | N/A |
+
+#### Response Fields
+
+Type: `CastTouchbackState`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| target | CastTouchbackTarget | 0x01 | Complete target identity. | None | N/A |
+| receiverOptIn | Boolean | 0x02 | Receiver-local touchback gate. | None | N/A |
+| controllerRequested | Boolean | 0x03 | Launcher/controller requested gate. | None | N/A |
+| effectiveEnabled | Boolean | 0x04 | Computed effective gate; true only when both gates allow input. | None | N/A |
+| resolutionPreference | Enum | 0x07 | Independent source quality preference; normalized input layout does not change. | enum=inherit/prefer1080p | N/A |
+| ?streamId | UInt32 | 0x08 | Active input.stream identifier. | None | Omit if not used. |
+| canvasRevision | String | 0x0A | Canvas revision bound to this target. | maxLength=128 | N/A |
+| geometryRevision | String | 0x0B | Geometry revision bound to this target. | maxLength=128 | N/A |
+| revision | String | 0x0E | Monotonic touchback state revision. | maxLength=128 | N/A |
+| ?diagnosticReason | String | 0x0F | Bounded diagnostic reason. | maxLength=256 | Omit if not used. |
+| acceptedInputTypes | Array<String> | 0x10 | Actual accepted types while active; empty otherwise. | array.itemType=string | N/A |
+| lifecycleState | Enum | 0x11 | Truthful per-target input owner lifecycle. | enum=inactive/opening/active/closing/faulted/cleanup_blocked | N/A |
+| ?format | String | 0x12 | Actual opened format when a context exists. | maxLength=64 | Omit if not used. |
+| ?resolutionState | Enum | 0x13 | Actual source-quality request state, separate from input readiness and geometry. | enum=inherit/pending/applied/degraded/unsupported/failed | Omit if not used. |
+
+---
+
+### cast.getInputMode
+
+Query receiver input interpretation, gesture settings and authenticated source metadata.
+
+- Method ID: `0x1620`
+- Domain: `cast`
+- bitOffset: `31`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `cast.touchback`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `INVALID_STATE`, `BUSY`, `NOT_SUPPORTED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `CastTouchbackTargetRequest`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| target | CastTouchbackTarget | 0x01 | Complete target identity and generation fence. | None | N/A |
+
+#### Response Fields
+
+Type: `CastInputModeState`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| target | CastTouchbackTarget | 0x01 | Exact generation-fenced target. | None | N/A |
+| inputMode | Enum | 0x02 | Receiver input interpretation policy. | enum=native/touch-to-mouse | N/A |
+| gestureSettings | CastGestureSettings | 0x03 | Effective receiver gesture settings. | None | N/A |
+| switching | Boolean | 0x04 | Owner switch is pending; acceptance is not activation proof. | None | N/A |
+| supported | Boolean | 0x05 | Source can offer the receiver input path. | None | N/A |
+| source | CastInputSourceInfo | 0x06 | Authenticated source metadata. | None | N/A |
+| gestureControlSupported | Boolean | 0x07 | Source supports receiver touch-to-mouse interpretation. | None | N/A |
+| state | CastTouchbackState | 0x08 | Current per-target gates and input lifecycle. | None | N/A |
+
+---
+
+### cast.setInputMode
+
+Set receiver input interpretation or gesture settings; never changes the typed input wire format.
+
+- Method ID: `0x1621`
+- Domain: `cast`
+- bitOffset: `32`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `cast.touchback`
+- Possible Events: `cast.touchbackChanged`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `INVALID_STATE`, `BUSY`, `NOT_SUPPORTED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `CastSetInputModeRequest`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| target | CastTouchbackTarget | 0x01 | Exact generation-fenced target. | None | N/A |
+| commandId | String | 0x02 | Nonempty idempotency key; reuse with different method or content conflicts. | maxLength=128 | N/A |
+| ?inputMode | Enum | 0x03 | Receiver interpretation policy. | enum=native/touch-to-mouse | Omit if not used. |
+| ?gestureSettings | CastGestureSettings | 0x04 | Full receiver gesture settings. | None | Omit if not used. |
+| controlVersion | UInt32 | 0x05 | Must be 1. | None | N/A |
+| runtimeInstanceId | String | 0x06 | Current receiver runtime UUID from capabilities. | maxLength=36 | N/A |
+
+#### Response Fields
+
+Type: `CastInputModeState`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| target | CastTouchbackTarget | 0x01 | Exact generation-fenced target. | None | N/A |
+| inputMode | Enum | 0x02 | Receiver input interpretation policy. | enum=native/touch-to-mouse | N/A |
+| gestureSettings | CastGestureSettings | 0x03 | Effective receiver gesture settings. | None | N/A |
+| switching | Boolean | 0x04 | Owner switch is pending; acceptance is not activation proof. | None | N/A |
+| supported | Boolean | 0x05 | Source can offer the receiver input path. | None | N/A |
+| source | CastInputSourceInfo | 0x06 | Authenticated source metadata. | None | N/A |
+| gestureControlSupported | Boolean | 0x07 | Source supports receiver touch-to-mouse interpretation. | None | N/A |
+| state | CastTouchbackState | 0x08 | Current per-target gates and input lifecycle. | None | N/A |
+
+---
+
+### cast.getTouchbackMaster
+
+Query the receiver-wide input gate; enabled does not grant per-target consent.
+
+- Method ID: `0x1622`
+- Domain: `cast`
+- bitOffset: `33`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `cast.touchback`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `INVALID_STATE`, `BUSY`, `NOT_SUPPORTED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `CastTouchbackMasterState`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| enabled | Boolean | 0x01 | Receiver-wide input gate intent. | None | N/A |
+| revision | String | 0x02 | Canonical uint64 decimal gate revision. | maxLength=20 | N/A |
+| runtimeInstanceId | String | 0x03 | Receiver runtime UUID; revisions only compare within this instance. | maxLength=36 | N/A |
+
+---
+
+### cast.setTouchbackMaster
+
+Set the receiver-wide input gate; disabling releases all input owners and enabling never replays input.
+
+- Method ID: `0x1623`
+- Domain: `cast`
+- bitOffset: `34`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `cast.touchback`
+- Possible Events: `cast.touchbackMasterChanged`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `INVALID_STATE`, `BUSY`, `NOT_SUPPORTED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `CastSetTouchbackMasterRequest`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| enabled | Boolean | 0x01 | Requested receiver input gate. | None | N/A |
+| commandId | String | 0x02 | Nonempty idempotency key; reuse with different method or content conflicts. | maxLength=128 | N/A |
+| controlVersion | UInt32 | 0x03 | Must be 1. | None | N/A |
+| runtimeInstanceId | String | 0x04 | Current receiver runtime UUID from capabilities. | maxLength=36 | N/A |
+
+#### Response Fields
+
+Type: `CastTouchbackMasterState`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| enabled | Boolean | 0x01 | Receiver-wide input gate intent. | None | N/A |
+| revision | String | 0x02 | Canonical uint64 decimal gate revision. | maxLength=20 | N/A |
+| runtimeInstanceId | String | 0x03 | Receiver runtime UUID; revisions only compare within this instance. | maxLength=36 | N/A |
+
+---
+
+### cast.getReceiverSettings
+
+Read configured and applied receiver startup preferences and the persisted override revision.
+
+- Method ID: `0x1624`
+- Domain: `cast`
+- bitOffset: `35`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `cast.receiverSettings`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `CastReceiverSettingsState`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| runtimeInstanceId | String | 0x01 | Canonical UUID for this receiver process lifetime. | maxLength=36 | N/A |
+| storeRevision | String | 0x02 | Canonical decimal uint64 store revision or zero when absent. | maxLength=20 | N/A |
+| storageState | Enum | 0x03 | Observed condition of the saved settings. | enum=absent/loaded/saved/invalid/unavailable | N/A |
+| backupAvailable | Boolean | 0x04 | A valid settings backup is available. | None | N/A |
+| recoveredFromBackup | Boolean | 0x05 | The settings were read from a backup. | None | N/A |
+| supportsPersistence | Boolean | 0x06 | The store and current listener policy permit an explicit save. | None | N/A |
+| restartOnlyFields | Array<String> | 0x07 | Supported fields applied at restart. Includes both WS keys when supported. | array.itemType=string | N/A |
+| configured | CastReceiverPreferenceValues | 0x08 | Configured preferences. For the WS endpoint this is next-start intent including defaults. | None | N/A |
+| applied | CastReceiverPreferenceValues | 0x09 | Observed AirPlay state and currently listening WebSocket endpoint values. | None | N/A |
+| airplayEnabled | Boolean | 0x0A | AirPlay is enabled in this receiver instance. | None | N/A |
+| publishState | Enum | 0x0B | Observed AirPlay discovery state. | enum=published/republishing/pending/failed/unpublished | N/A |
+| pendingRestart | Array<String> | 0x0C | Restart-only fields with a configured value different from its applied value. | array.itemType=string | N/A |
+| persistedOverrides | CastReceiverPersistedOverrides | 0x0D | Explicit settings store values without defaults. | None | N/A |
+
+---
+
+### cast.setReceiverSettings
+
+Update one receiver preference with runtime and store revision checks. Saving an endpoint change takes effect at next startup.
+
+- Method ID: `0x1625`
+- Domain: `cast`
+- bitOffset: `36`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `cast.receiverSettings`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `INVALID_STATE`, `BUSY`, `UNAVAILABLE`, `INTERNAL_ERROR`
+
+#### Request Fields
+
+Type: `CastSetReceiverSettingsParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| runtimeInstanceId | String | 0x01 | Instance UUID from the last settings read. | maxLength=36 | N/A |
+| expectedStoreRevision | String | 0x02 | Exact last read store revision as canonical decimal uint64. | maxLength=20 | N/A |
+| persist | Boolean | 0x03 | Explicit save request. True is mandatory for either WebSocket endpoint field. | None | N/A |
+| patch | CastReceiverPreferenceValues | 0x04 | Exactly one supported field. Unknown and multiple keys are invalid. | None | N/A |
+
+#### Response Fields
+
+Type: `CastReceiverSettingsWriteResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| persistenceStatus | Enum | 0x01 | Save outcome. Stored confirms the write completed. | enum=notRequested/unchanged/stored | N/A |
+| applicationStatus | Enum | 0x02 | Runtime application state. Pending restart confirms no listener restart yet. | enum=unchanged/applied/pending/pendingRestart/failed | N/A |
+| settings | CastReceiverSettingsState | 0x03 | Post-operation settings observation and new revision when saved. | None | N/A |
+
+---
+
+### cast.restoreReceiverSettings
+
+Restore receiver settings defaults or an available backup after the runtime and store revision checks.
+
+- Method ID: `0x1626`
+- Domain: `cast`
+- bitOffset: `37`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `cast.receiverSettings`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `INVALID_STATE`, `BUSY`, `UNAVAILABLE`, `INTERNAL_ERROR`
+
+#### Request Fields
+
+Type: `CastRestoreReceiverSettingsParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| runtimeInstanceId | String | 0x01 | Instance UUID from the last settings read. | maxLength=36 | N/A |
+| expectedStoreRevision | String | 0x02 | Exact last read store revision as canonical decimal uint64. | maxLength=20 | N/A |
+| source | Enum | 0x03 | Reset saved overrides or restore the available backup. | enum=defaults/backup | N/A |
+
+#### Response Fields
+
+Type: `CastReceiverSettingsWriteResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| persistenceStatus | Enum | 0x01 | Save outcome. Stored confirms the write completed. | enum=notRequested/unchanged/stored | N/A |
+| applicationStatus | Enum | 0x02 | Runtime application state. Pending restart confirms no listener restart yet. | enum=unchanged/applied/pending/pendingRestart/failed | N/A |
+| settings | CastReceiverSettingsState | 0x03 | Post-operation settings observation and new revision when saved. | None | N/A |
+
+---
+
 ## device Methods
 
 ### Methods in this domain
@@ -1513,6 +2708,7 @@ Type: `CastSetVideoStreamParamsResult`
 - [device.getPairingCode](#devicegetpairingcode)
 - [device.getEnrollmentState](#devicegetenrollmentstate)
 - [device.setEnrollmentState](#devicesetenrollmentstate)
+- [device.unenroll](#deviceunenroll)
 
 ---
 
@@ -1630,7 +2826,7 @@ Type: `DeviceEnrollmentInfo`
 
 ### device.setEnrollmentState
 
-Set the enrollment state (bind success, unbind, clear failure, or sync server claim). State transitions must follow the enrollment state machine; an invalid transition returns INVALID_STATE. Emitted after the state actually changes by the device.enrollmentStateChanged event.
+Set the enrollment state (bind success, unbind, clear failure, or sync server claim). State transitions must follow the enrollment state machine; an invalid transition returns INVALID_STATE. Emitted after the state actually changes by the device.enrollmentStateChanged event. When the device is enrolled and the request comes from a session other than the cloud-reverse session, a device that declares supportsLocalUnenroll first calls device.unenroll and responds after the cloud succeeds; a cloud rejection is returned to the caller with its own code (NOT_SUPPORTED when the cloud reports RPC_METHOD_NOT_FOUND); an unreachable or temporarily failing cloud returns UNAVAILABLE.
 
 - Method ID: `0x0104`
 - Domain: `device`
@@ -1640,7 +2836,7 @@ Set the enrollment state (bind success, unbind, clear failure, or sync server cl
 - Encodings: `json`, `tlv`
 - Required Capabilities: `device.enrollment`
 - Possible Events: `device.enrollmentStateChanged`
-- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `PERMISSION_DENIED`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `PERMISSION_DENIED`, `UNAVAILABLE`, `SEC_AUTH_REQUIRED`
 
 #### Request Fields
 
@@ -1649,7 +2845,7 @@ Type: `DeviceSetEnrollmentStateParams`
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
 | desiredState | Enum | 0x01 | Target state; candidate values include enrolled, unmanaged, failed, and pending. | None | N/A |
-| ?reason | Enum | 0x02 | Change reason; candidate values include pairing_code_used, server_claimed, user_unenrolled, admin_reset, and unknown (default). | None | Omit if not used. |
+| ?reason | Enum | 0x02 | Change reason; candidate values include pairing_code_used, server_claimed, user_unenrolled, admin_reset, device_reset, and unknown (default). | None | Omit if not used. |
 | ?endpoint | DeviceEnrollmentEndpointSummary | 0x03 | Endpoint summary associated with a successful enrollment. Required when desiredState is enrolled. | None | Omit if not used. |
 | ?message | String | 0x04 | Failure, unbind, or repair detail. Required when desiredState is failed. | maxLength=512 | Omit if not used. |
 
@@ -1659,8 +2855,42 @@ Type: `DeviceSetEnrollmentStateResult`
 
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
-| state | DeviceEnrollmentInfo | 0x01 | Enrollment state after the operation. | None | N/A |
-| ?disconnectExpected | Boolean | 0x02 | Whether the unbind or reset is expected to cause a connection change. true only when desiredState is unmanaged and the device needs to close the management session; false for all other transitions. | None | Default: false |
+| state | DeviceEnrollmentInfo | 0x01 | Enrollment state after the operation. For device.unenroll, unmanaged: the cloud-side enrollment is released while the device still completes its local unenrolling cleanup. | None | N/A |
+| ?disconnectExpected | Boolean | 0x02 | Whether the unbind or reset is expected to cause a connection change. For device.setEnrollmentState, true only when desiredState is unmanaged and the device needs to close the management session; false for all other transitions. For device.unenroll, true when the management session is expected to close after the release. | None | Default: false |
+
+---
+
+### device.unenroll
+
+Device-initiated unenroll over the cloud-reverse channel. The cloud releases the enrollment of the device bound to the current session; the device enters unenrolling only after the success response and then cleans up locally. The device MUST set m.dst to the cloud service Endpoint ID. Identity is taken from the trusted session binding, not from parameters. Idempotent per device: the call succeeds again when the device has no active enrollment on the cloud. A workspace policy that forbids device-initiated unenroll returns PERMISSION_DENIED.
+
+- Method ID: `0x0105`
+- Domain: `device`
+- bitOffset: `4`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `device.enrollment`
+- Possible Events: `device.enrollmentStateChanged`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `PERMISSION_DENIED`, `BUSY`, `SEC_AUTH_REQUIRED`, `INTERNAL_ERROR`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `DeviceUnenrollParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| ?reason | Enum | 0x01 | Unenroll reason reported by the device; candidate values include user_unenrolled (default), device_reset, and unknown. An unrecognized value is treated as unknown. | None | Omit if not used. |
+| ?message | String | 0x02 | Human-readable unenroll detail for audit, such as the on-device operation that triggered it. | maxLength=512 | Omit if not used. |
+
+#### Response Fields
+
+Type: `DeviceSetEnrollmentStateResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| state | DeviceEnrollmentInfo | 0x01 | Enrollment state after the operation. For device.unenroll, unmanaged: the cloud-side enrollment is released while the device still completes its local unenrolling cleanup. | None | N/A |
+| ?disconnectExpected | Boolean | 0x02 | Whether the unbind or reset is expected to cause a connection change. For device.setEnrollmentState, true only when desiredState is unmanaged and the device needs to close the management session; false for all other transitions. For device.unenroll, true when the management session is expected to close after the release. | None | Default: false |
 
 ---
 
@@ -1813,6 +3043,389 @@ Type: `FinishUpdateResult`
 | updateSessionId | String | 0x01 | Firmware update session identifier. | maxLength=128 | N/A |
 | accepted | Boolean | 0x02 | Whether the device accepted the finish handoff. | None | N/A |
 | state | Enum | 0x03 | State after finish, normally verifying or failed. | None | N/A |
+
+---
+
+## input Methods
+
+### Methods in this domain
+
+- [input.openStream](#inputopenstream)
+- [input.closeStream](#inputclosestream)
+
+---
+
+### input.openStream
+
+Prepare a new immutable input context and return actually accepted input types and native limits.
+
+- Method ID: `0x0A01`
+- Domain: `input`
+- bitOffset: `0`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `input.stream`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `BUSY`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `InputOpenStreamParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Control-plane contract version. | min=1, max=1 | N/A |
+| runtimeInstanceId | String | 0x02 | Runtime instance that owns the request. | maxLength=128 | N/A |
+| target | InputStreamTarget | 0x03 | Target identity and generation fence. | None | N/A |
+| streamKind | Enum | 0x04 | Business stream kind; v1 is touchback. | enum=touchback | N/A |
+| format | Enum | 0x05 | Canonical binary payload format after the AXTP STREAM header. | enum=input-sample-v1 | N/A |
+| commandId | String | 0x10 | Idempotency key for the open request. | maxLength=128 | N/A |
+| sourceBindingId | String | 0x11 | Opaque source binding supplied by the authenticated media/device integration; validated against current local capture/input region. | maxLength=128 | N/A |
+| inputTypes | Array<String> | 0x12 | Nonempty unique offered semantics: touch and/or mouse. | array.itemType=string | N/A |
+| maxDataBytes | UInt32 | 0x13 | Maximum input data bytes, including inputType; excludes STREAM and Frame. | min=8, max=4096 | N/A |
+| ?touch | InputTouchConstraints | 0x14 | Required exactly when touch is offered. | None | Omit if not used. |
+| ?mouse | InputMouseConstraints | 0x15 | Required exactly when mouse is offered. | None | Omit if not used. |
+
+#### Response Fields
+
+Type: `InputOpenStreamResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| streamId | UInt32 | 0x01 | AXTP STREAM identifier. | min=1 | N/A |
+| format | Enum | 0x04 | Canonical binary payload format. | enum=input-sample-v1 | N/A |
+| revision | String | 0x0A | Receiver input stream state revision. | maxLength=128 | N/A |
+| accepted | Boolean | 0x0B | True only when authentication, current binding, permission, geometry, exclusive native owner and preparation have succeeded. | None | N/A |
+| acceptedInputTypes | Array<String> | 0x0C | Nonempty unique subset of offered input types. | array.itemType=string | N/A |
+| maxDataBytes | UInt32 | 0x0D | Actual input data budget, no greater than request/native/transport limits. | min=8, max=4096 | N/A |
+| ?touch | InputTouchConstraints | 0x0E | Present exactly when touch is accepted. | None | Omit if not used. |
+| ?mouse | InputMouseConstraints | 0x0F | Present exactly when mouse is accepted. | None | Omit if not used. |
+
+---
+
+### input.closeStream
+
+Fence and release all input owned by an authenticated session and stream; acknowledge closed only after confirmed cleanup.
+
+- Method ID: `0x0A02`
+- Domain: `input`
+- bitOffset: `1`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `input.stream`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `STREAM_NOT_FOUND`, `STREAM_CLOSED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `InputCloseStreamParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Control-plane contract version. | min=1, max=1 | N/A |
+| runtimeInstanceId | String | 0x02 | Runtime instance that owns the request. | maxLength=128 | N/A |
+| target | InputStreamTarget | 0x03 | Target identity and generation fence. | None | N/A |
+| streamKind | Enum | 0x04 | Business stream kind; v1 is touchback. | enum=touchback | N/A |
+| streamId | UInt32 | 0x05 | AXTP STREAM identifier to close. | min=1 | N/A |
+| ?reason | Enum | 0x07 | Reason for closing the stream. | enum=requested/route_changed/disconnect/timeout/shutdown/profile_failure | Omit if not used. |
+| ?finalSeqId | UInt32 | 0x08 | Last sequence number accepted before close. | None | Omit if not used. |
+| commandId | String | 0x09 | Idempotency key for the close request. | maxLength=128 | N/A |
+
+#### Response Fields
+
+Type: `InputCloseStreamResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| streamId | UInt32 | 0x01 | AXTP STREAM identifier. | None | N/A |
+| closed | Boolean | 0x03 | True only after all native state owned by this context is confirmed released; cleanupPending is an UNAVAILABLE error. | None | N/A |
+| ?alreadyClosed | Boolean | 0x04 | Whether the stream was already closed and the operation converged idempotently. | None | Default: false |
+| revision | String | 0x05 | Receiver input stream state revision after close. | maxLength=128 | N/A |
+
+---
+
+## license Methods
+
+### Methods in this domain
+
+- [license.registerIdentity](#licenseregisteridentity)
+- [license.reportReceipt](#licensereportreceipt)
+- [license.reconcile](#licensereconcile)
+- [license.deliverCredential](#licensedelivercredential)
+- [license.resolveCredential](#licenseresolvecredential)
+- [license.applyTrial](#licenseapplytrial)
+- [license.getCurrentPlan](#licensegetcurrentplan)
+- [license.requestTrialExpiryReminder](#licenserequesttrialexpiryreminder)
+
+---
+
+### license.registerIdentity
+
+Return the deviceId and registration status for the device resolved from the dual-form connection identity (idempotent). Ignores request fields and does not trigger plan issuance.
+
+- Method ID: `0x1901`
+- Domain: `license`
+- bitOffset: `0`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `license.registration`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `BUSY`, `INTERNAL_ERROR`, `LICENSE_IDENTITY_INVALID`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `RegisterIdentityResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| deviceId | String | 0x01 | Platform-assigned device subject identifier (axldev_ followed by 32 lowercase hex), returned on registration; the device must persist it and self-report it on later connections (non-authoritative reference; the authoritative identity is the identity_value public key). | maxLength=40 | N/A |
+| status | Enum | 0x02 | New registration or idempotent hit on an existing subject. | enum=REGISTERED/EXISTING | N/A |
+| credentialPending | Boolean | 0x03 | True when the latest effective credential still awaits device confirmation or a credential change is pending issuance. | None | N/A |
+
+---
+
+### license.reportReceipt
+
+Report a receipt for a delivery attempt. Ignore EXPORTED, duplicate receipts, uncorrelated receipts, and rejections not targeting the latest unconfirmed credential.
+
+- Method ID: `0x1902`
+- Domain: `license`
+- bitOffset: `1`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `license.credentialDelivery`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `BUSY`, `INTERNAL_ERROR`, `LICENSE_IDENTITY_INVALID`, `LICENSE_DEVICE_NOT_FOUND`
+
+#### Request Fields
+
+Type: `ReportReceiptParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| deviceId | String | 0x01 | Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which key currently addresses the connection. The platform cross-validates that it resolves to the same device subject as the connection's self-reported identity. | maxLength=40 | N/A |
+| credentialId | String | 0x02 | Credential artifact the receipt refers to. | maxLength=36 | N/A |
+| outcome | Enum | 0x03 | Install confirmation, offline export record, or rejection. | enum=INSTALLED/EXPORTED/REJECTED | N/A |
+| ?errorCode | String | 0x04 | Required when outcome is REJECTED; currently the only rejection cause is LICENSE_CREDENTIAL_STALE. | maxLength=64 | Omit if not used. |
+| ?deliveryRef | String | 0x05 | Echo of the platform deliveryId when available. EXPORTED receipts are ignored regardless of whether this field is present. | maxLength=64 | Omit if not used. |
+
+#### Response Fields
+
+Type: `ReportReceiptResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| accepted | Boolean | 0x01 | Whether the receipt was accepted for recording; only INSTALLED advances the acknowledged pointer. | None | N/A |
+
+---
+
+### license.reconcile
+
+Reconcile the held credential on device online or reconnect. If the device is ahead, accept reissue at a strictly higher version without returning a credential; reject without changes if no higher version is representable.
+
+- Method ID: `0x1903`
+- Domain: `license`
+- bitOffset: `2`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `license.reconciliation`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `BUSY`, `INTERNAL_ERROR`, `LICENSE_IDENTITY_INVALID`, `LICENSE_DEVICE_NOT_FOUND`
+
+#### Request Fields
+
+Type: `ReconcileParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| deviceId | String | 0x01 | Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which key currently addresses the connection. The platform cross-validates that it resolves to the same device subject as the connection's self-reported identity. | maxLength=40 | N/A |
+| ?version | LicenseVersionPair | 0x02 | Device-held version pair; omitted entirely when the device holds no credential. | None | Omit if not used. |
+
+#### Response Fields
+
+Type: `ReconcileResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| upToDate | Boolean | 0x01 | True only when the device pointer is self-consistent and the aggregate matches the ledger. | None | N/A |
+| ?credential | LicenseCredentialInfo | 0x03 | Latest ledger credential; present only in the credential form. | None | Omit if not used. |
+| ?reissueAccepted | Boolean | 0x04 | Reissue acceptance form; present only when issuance must rerun asynchronously and no credential bytes are returned. | None | Omit if not used. |
+
+---
+
+### license.deliverCredential
+
+Push one signed credential artifact to the device over dual-key fallback addressing (deviceId first, identity fallback) with channel-side metadata; the device verifies, matches, and atomically installs it.
+
+- Method ID: `0x1904`
+- Domain: `license`
+- bitOffset: `3`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `license.credentialDelivery`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`
+
+#### Request Fields
+
+Type: `DeliverCredentialParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| deliveryId | String | 0x01 | Platform delivery attempt identifier, echoed by reportReceipt.deliveryRef. | maxLength=64 | N/A |
+| credential | LicenseCredentialInfo | 0x03 | Signed credential object shared with the reconcile answer. | None | N/A |
+
+#### Response Fields
+
+Type: `DeliverCredentialResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| accepted | Boolean | 0x01 | True after signature verification, identity matching, and atomic install succeed; a credential whose version equals the held version is installed again and accepted (idempotent reinstall), and only a strictly lower version is rejected. | None | N/A |
+| ?errorCode | String | 0x02 | Required when accepted is false; currently the only rejection cause is LICENSE_CREDENTIAL_STALE (anti-rollback). | maxLength=64 | Omit if not used. |
+
+---
+
+### license.resolveCredential
+
+Pure pre-delivery version probe; returns the device-held version pair and never carries credential bytes.
+
+- Method ID: `0x1905`
+- Domain: `license`
+- bitOffset: `4`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `license.reconciliation`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `NOT_FOUND`, `LICENSE_DEVICE_NOT_FOUND`
+
+#### Request Fields
+
+Type: `ResolveCredentialParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| deviceId | String | 0x01 | Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which key currently addresses the connection. The platform cross-validates that it resolves to the same device subject as the connection's self-reported identity. | maxLength=40 | N/A |
+
+#### Response Fields
+
+Type: `ResolveCredentialResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| hasCredential | Boolean | 0x01 | Whether the device currently holds a credential. | None | N/A |
+| ?version | LicenseVersionPair | 0x02 | Held version pair; required when hasCredential is true. | None | Omit if not used. |
+
+---
+
+### license.applyTrial
+
+Apply once per device lifetime for the trial plan of the device bound to the session. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only. A committed grant may have a pending credential.
+
+- Method ID: `0x1906`
+- Domain: `license`
+- bitOffset: `5`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `license.planSelfService`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `BUSY`, `INTERNAL_ERROR`, `SEC_AUTH_REQUIRED`, `LICENSE_IDENTITY_INVALID`, `LICENSE_DEVICE_NOT_FOUND`, `LICENSE_DEVICE_NOT_BOUND`, `LICENSE_TRIAL_ALREADY_USED`, `LICENSE_PLAN_UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `ApplyTrialResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| outcome | Enum | 0x01 | GRANTED for a new grant; ALREADY_ACTIVE for an existing valid trial whose times are unchanged. | enum=GRANTED/ALREADY_ACTIVE | N/A |
+| plan | LicensePlanSummary | 0x02 | Active trial plan summary; planKind is TRIAL. | None | N/A |
+| credentialPending | Boolean | 0x03 | True when issuance or delivery of the credential has not yet converged. | None | N/A |
+
+---
+
+### license.getCurrentPlan
+
+Query the effective plan in real time (TRIAL > FREE > NONE) and trial history for the device bound to the session, without returning entitlements. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.
+
+- Method ID: `0x1907`
+- Domain: `license`
+- bitOffset: `6`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `license.planSelfService`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `BUSY`, `INTERNAL_ERROR`, `SEC_AUTH_REQUIRED`, `LICENSE_IDENTITY_INVALID`, `LICENSE_DEVICE_NOT_FOUND`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `GetCurrentPlanResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| planKind | Enum | 0x01 | Effective plan, preferring an active TRIAL over an active FREE plan, otherwise NONE. | enum=NONE/FREE/TRIAL | N/A |
+| planCode | String | 0x02 | Current plan code; null only for NONE. | maxLength=64 | N/A |
+| planName | String | 0x03 | Current plan display name; null only for NONE. | maxLength=200 | N/A |
+| effectiveAt | String | 0x04 | RFC 3339 UTC second-precision effective timestamp; null only for NONE. | maxLength=32 | N/A |
+| expiresAt | String | 0x05 | RFC 3339 UTC second-precision expiration timestamp for TRIAL; null for perpetual FREE or NONE, distinguished by planKind. | maxLength=32 | N/A |
+| trialClaimed | Boolean | 0x06 | Whether the device has ever received a trial, including expired and revoked trials. | None | N/A |
+| evaluatedAt | String | 0x07 | RFC 3339 UTC second-precision server evaluation timestamp. | maxLength=32 | N/A |
+
+---
+
+### license.requestTrialExpiryReminder
+
+On explicit user action, request an email reminder for all active administrators with valid email addresses in the session-bound device's current workspace. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only. The cloud requires an active trial with more than zero and at most 7 days remaining by server time. Atomically queue at most one task per device, workspace and trial in a rolling 24-hour period. ACCEPTED means committed for asynchronous delivery, not delivered. ALREADY_REQUESTED queues no duplicate.
+
+- Method ID: `0x1908`
+- Domain: `license`
+- bitOffset: `7`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `license.planSelfService`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `BUSY`, `INTERNAL_ERROR`, `SEC_AUTH_REQUIRED`, `LICENSE_IDENTITY_INVALID`, `LICENSE_DEVICE_NOT_FOUND`, `LICENSE_DEVICE_NOT_BOUND`, `LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE`, `LICENSE_ADMIN_EMAIL_UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `RequestTrialExpiryReminderResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| outcome | Enum | 0x01 | - | enum=ACCEPTED/ALREADY_REQUESTED | N/A |
 
 ---
 
@@ -2496,6 +4109,7 @@ Type: `NetworkApClients`
 - [signage.setPlaylistConfig](#signagesetplaylistconfig)
 - [signage.resetPlaylistConfig](#signageresetplaylistconfig)
 - [signage.getPlaylistItemUrl](#signagegetplaylistitemurl)
+- [signage.getPlaylistItem](#signagegetplaylistitem)
 
 ---
 
@@ -2525,7 +4139,7 @@ Type: `SignagePlaylistCapabilitiesResult`
 
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
-| supportedItemTypes | Array<String> | 0x01 | Supported playlist item type strings; candidate values include image, website, video, clock, and unsplash. | array.itemType=string | N/A |
+| supportedItemTypes | Array<String> | 0x01 | Supported playlist item types as a subset of the SignagePlaylistItem.type enum values (image, website, video, clock, unsplash, powerbi). | array.itemType=string | N/A |
 | ?maxPlaylists | UInt32 | 0x02 | Maximum number of playlists; product-defined. | None | Omit if not used. |
 | ?maxItemsPerPlaylist | UInt32 | 0x03 | Maximum number of playlist items per playlist; product-defined. | None | Omit if not used. |
 | supportsScheduledPlaylist | Boolean | 0x04 | Whether scheduled playlists are supported. | None | N/A |
@@ -2584,7 +4198,7 @@ Type: `SignageSetPlaylistConfigParams`
 
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
-| playlists | Array<SignagePlaylist> | 0x01 | Playlist objects. MUST be non-empty; an empty array returns INVALID_ARGUMENT. | schema=SignagePlaylist, array.itemType=SignagePlaylist, array.itemSchema=SignagePlaylist | N/A |
+| playlists | Array<SignagePlaylist> | 0x01 | Playlist objects. An empty array means no playlist is configured and the device enters the no-playlist state; a non-empty array fully replaces the configuration. Each playlist present in the array MUST contain at least one item; an empty items array returns INVALID_ARGUMENT. | schema=SignagePlaylist, array.itemType=SignagePlaylist, array.itemSchema=SignagePlaylist | N/A |
 
 #### Response Fields
 
@@ -2626,7 +4240,7 @@ Type: `SignagePlaylistConfigResult`
 
 ### signage.getPlaylistItemUrl
 
-Fetch the latest resource URL for a playlist item by itemId (URL refresh). The device calls this proactively when an item URL is about to expire. Clock items have no URL resource and return NOT_SUPPORTED.
+Fetch the latest resource URL for a playlist item by itemId (URL refresh). The device calls this proactively when an item URL is about to expire. Clock items have no URL resource and powerbi items carry a non-URL embed-token resource; both return NOT_SUPPORTED (powerbi refresh MUST use signage.getPlaylistItem).
 
 - Method ID: `0x0D05`
 - Domain: `signage`
@@ -2652,8 +4266,40 @@ Type: `SignageGetPlaylistItemUrlResult`
 
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
-| type | Enum | 0x01 | Playlist item type used to discriminate the settings structure; candidate values include image, video, website, and unsplash. Clock is excluded from URL refresh. | None | N/A |
-| settings | SignagePlaylistItemSettings | 0x02 | Refreshed complete settings; the device may replace the locally cached settings with this value. | None | N/A |
+| type | Enum | 0x01 | Playlist item type used to discriminate the settings structure; clock and powerbi are excluded from URL refresh and return NOT_SUPPORTED (powerbi refresh uses signage.getPlaylistItem). | enum=image/video/website/unsplash | N/A |
+| settings | object | 0x02 | Refreshed complete settings; the device may replace the locally cached settings with this value. The type field value selects the variant schema. | None | N/A |
+
+---
+
+### signage.getPlaylistItem
+
+Fetch the complete playlist item by itemId (item refresh). The device calls this proactively when settings.expiresAt is near expiry and replaces the local playlist item with the returned one. Non-URL resource types (powerbi) MUST use this method; URL resource types MAY use this or signage.getPlaylistItemUrl.
+
+- Method ID: `0x0D06`
+- Domain: `signage`
+- bitOffset: `5`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `signage.playlist`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `NOT_FOUND`, `INTERNAL_ERROR`
+
+#### Request Fields
+
+Type: `SignageGetPlaylistItemParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| itemId | String | 0x01 | Playlist item unique identifier (UUID); same identifier space as signage.getPlaylistItemUrl. | maxLength=64 | N/A |
+
+#### Response Fields
+
+Type: `SignageGetPlaylistItemResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| item | SignagePlaylistItem | 0x01 | Complete playlist item (id, type, duration, sort, settings). The device replaces the locally cached item with this value. | None | N/A |
 
 ---
 
@@ -2699,13 +4345,13 @@ Type: `SoftwareConfig`
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
 | target | String | 0x01 | Software object this configuration belongs to. Currently defined value is launcher. | maxLength=64 | N/A |
-| config | LauncherConfig | 0x02 | Target-specific configuration fragment. For the launcher target this is the LauncherConfig structure (displayName plus appearance); see the LauncherConfig and LauncherAppearance schemas. | None | N/A |
+| config | LauncherConfig | 0x02 | Target-specific configuration fragment. For the launcher target this is the LauncherConfig structure (displayName, appearance, and kioskMode); see the LauncherConfig and LauncherAppearance schemas. | None | N/A |
 
 ---
 
 ### software.setConfig
 
-Set a configuration fragment of a software object using partial update semantics; fields absent from the payload are left unchanged.
+Set a configuration fragment of a software object using partial update semantics; fields absent from the payload are left unchanged. When a changed field requires a restart to take effect (currently LauncherConfig.kioskMode), the device restarts itself after sending the success response and emitting the software.configChanged event.
 
 - Method ID: `0x1702`
 - Domain: `software`
@@ -2736,7 +4382,7 @@ No fields.
 
 ### software.resetConfig
 
-Restore the runtime configuration of a software object to the current-version defaults for the given target. Only resets the specified software object; system-level factory reset is handled by system.restoreFactorySettings and does not trigger a device reboot.
+Restore the runtime configuration of a software object to the current-version defaults for the given target. Only resets the specified software object; system-level factory reset is handled by system.restoreFactorySettings. Restoring defaults itself does not reboot the device; when the restored value changes kioskMode, the device likewise restarts itself after sending the success response and emitting the software.configChanged event.
 
 - Method ID: `0x1703`
 - Domain: `software`
@@ -2763,7 +4409,7 @@ Type: `SoftwareConfig`
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
 | target | String | 0x01 | Software object this configuration belongs to. Currently defined value is launcher. | maxLength=64 | N/A |
-| config | LauncherConfig | 0x02 | Target-specific configuration fragment. For the launcher target this is the LauncherConfig structure (displayName plus appearance); see the LauncherConfig and LauncherAppearance schemas. | None | N/A |
+| config | LauncherConfig | 0x02 | Target-specific configuration fragment. For the launcher target this is the LauncherConfig structure (displayName, appearance, and kioskMode); see the LauncherConfig and LauncherAppearance schemas. | None | N/A |
 
 ---
 
@@ -2861,6 +4507,264 @@ Type: `SoftwareUpdatePolicy`
 | ---- | :---: | :---: | ---- | :---: | ---- |
 | target | String | 0x01 | Software object this update policy belongs to. | maxLength=64 | N/A |
 | policy | LauncherUpdatePolicy | 0x02 | Target-specific update policy fragment. For the launcher target this is the LauncherUpdatePolicy structure (updateMode plus schedule, channel, conditions); see the LauncherUpdatePolicy, UpdateSchedule, and UpdateConditions schemas. | None | N/A |
+
+---
+
+## sport Methods
+
+### Methods in this domain
+
+- [sport.getEventDetectionCapabilities](#sportgeteventdetectioncapabilities)
+- [sport.getEventDetectionConfig](#sportgeteventdetectionconfig)
+- [sport.setEventDetectionConfig](#sportseteventdetectionconfig)
+- [sport.getGoalShotWatermarkConfig](#sportgetgoalshotwatermarkconfig)
+- [sport.setGoalShotWatermarkConfig](#sportsetgoalshotwatermarkconfig)
+- [sport.getEventClipConfig](#sportgeteventclipconfig)
+- [sport.setEventClipConfig](#sportseteventclipconfig)
+
+---
+
+### sport.getEventDetectionCapabilities
+
+Return supported sport types, event types, sport-specific detail schemas, and runtime constraints for event detection.
+
+- Method ID: `0x1801`
+- Domain: `sport`
+- bitOffset: `0`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `sport.eventDetection`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `NOT_SUPPORTED`, `PERMISSION_DENIED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `GetEventDetectionCapabilitiesParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| ?sportTypes | Array<String> | 0x01 | Optional sport type filter; omitted means return all supported sport types. | array.itemType=string | Omit if not used. |
+| ?includeRuntimeState | Boolean | 0x02 | Whether to include a runtime state summary in the capability snapshot; detailed state is returned by the config query. | None | Default: false |
+
+#### Response Fields
+
+Type: `GetEventDetectionCapabilitiesResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| capability | SportEventDetectionCapabilities | 0x01 | Cross-sport event detection capability descriptor. | None | N/A |
+
+---
+
+### sport.getEventDetectionConfig
+
+Return the effective event detection configuration and runtime state for one sport type.
+
+- Method ID: `0x1802`
+- Domain: `sport`
+- bitOffset: `1`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `sport.eventDetection`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `NOT_SUPPORTED`, `PERMISSION_DENIED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `GetEventDetectionConfigParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| sportType | String | 0x01 | Supported sport type whose effective state is requested. | maxLength=32 | N/A |
+
+#### Response Fields
+
+Type: `SportEventDetectionState`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| sportType | String | 0x01 | Sport type represented by this state snapshot. | maxLength=32 | N/A |
+| effectiveEnabled | Boolean | 0x02 | Whether event detection is effectively enabled for this sport type. | None | N/A |
+| runtimeState | Enum | 0x03 | Current detector runtime state. | enum=disabled/enabling/ready/degraded/unavailable/disabling | N/A |
+| ?applyState | Enum | 0x04 | Whether the latest toggle request is fully applied. | enum=applied/pending | Omit if not used. |
+| ?reason | String | 0x05 | State transition, degraded, or unavailable reason summary. | maxLength=128 | Omit if not used. |
+| ?stateRevision | UInt32 | 0x06 | Monotonic state revision for client calibration and optional compare-and-set. | None | Omit if not used. |
+| ?updatedAt | String | 0x07 | Device timestamp of this state snapshot. | maxLength=64 | Omit if not used. |
+
+---
+
+### sport.setEventDetectionConfig
+
+Enable or disable event detection for one sport type and return the accepted or effective state.
+
+- Method ID: `0x1803`
+- Domain: `sport`
+- bitOffset: `2`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `sport.eventDetection`
+- Possible Events: `sport.eventDetectionStateChanged`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `NOT_SUPPORTED`, `INVALID_STATE`, `BUSY`, `PERMISSION_DENIED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `SetEventDetectionConfigParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| sportType | String | 0x01 | Supported sport type to control. | maxLength=32 | N/A |
+| enabled | Boolean | 0x02 | Desired effective detection toggle. | None | N/A |
+| ?expectedStateRevision | UInt32 | 0x03 | Optional compare-and-set state revision. | None | Omit if not used. |
+
+#### Response Fields
+
+Type: `SetEventDetectionConfigResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| accepted | Boolean | 0x01 | Whether the device accepted the toggle request. | None | N/A |
+| state | SportEventDetectionState | 0x02 | Effective or pending state after processing the request. | None | N/A |
+
+---
+
+### sport.getGoalShotWatermarkConfig
+
+Return Goal and Shot watermark visibility for one device and sport type.
+
+- Method ID: `0x1804`
+- Domain: `sport`
+- bitOffset: `3`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `sport.eventDetection`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `NOT_SUPPORTED`, `NOT_FOUND`, `PERMISSION_DENIED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `SportConfigTargetParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| macAddress | String | 0x01 | Target device MAC address in uppercase colon-separated form, for example AA:BB:CC:DD:EE:FF. | maxLength=17 | N/A |
+| sportType | String | 0x02 | Capability-supported sport type whose configuration is requested. | maxLength=32 | N/A |
+
+#### Response Fields
+
+Type: `SportGoalShotWatermarkConfig`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| macAddress | String | 0x01 | Target device MAC address in canonical uppercase colon-separated form. | maxLength=17 | N/A |
+| sportType | String | 0x02 | Sport type represented by this configuration. | maxLength=32 | N/A |
+| goalVisible | Boolean | 0x03 | Whether Goal watermarks are displayed for detected Goal events. | None | N/A |
+| shotVisible | Boolean | 0x04 | Whether Shot watermarks are displayed for detected Shot events. | None | N/A |
+
+---
+
+### sport.setGoalShotWatermarkConfig
+
+Atomically set Goal and Shot watermark visibility for one device and sport type; success is represented only by the standard RPC status.
+
+- Method ID: `0x1805`
+- Domain: `sport`
+- bitOffset: `4`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `sport.eventDetection`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `NOT_SUPPORTED`, `NOT_FOUND`, `INVALID_STATE`, `BUSY`, `PERMISSION_DENIED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `SportSetGoalShotWatermarkConfigParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| macAddress | String | 0x01 | Target device MAC address in uppercase colon-separated form, for example AA:BB:CC:DD:EE:FF. | maxLength=17 | N/A |
+| sportType | String | 0x02 | Capability-supported sport type to configure. | maxLength=32 | N/A |
+| goalVisible | Boolean | 0x03 | Desired Goal watermark visibility. | None | N/A |
+| shotVisible | Boolean | 0x04 | Desired Shot watermark visibility. | None | N/A |
+
+#### Response Fields
+
+Type: `Empty`
+
+No fields.
+
+---
+
+### sport.getEventClipConfig
+
+Return the video clip window before and after a Goal or Shot event for one device and sport type.
+
+- Method ID: `0x1806`
+- Domain: `sport`
+- bitOffset: `5`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `sport.eventDetection`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `NOT_SUPPORTED`, `NOT_FOUND`, `PERMISSION_DENIED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `SportConfigTargetParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| macAddress | String | 0x01 | Target device MAC address in uppercase colon-separated form, for example AA:BB:CC:DD:EE:FF. | maxLength=17 | N/A |
+| sportType | String | 0x02 | Capability-supported sport type whose configuration is requested. | maxLength=32 | N/A |
+
+#### Response Fields
+
+Type: `SportEventClipConfig`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| macAddress | String | 0x01 | Target device MAC address in canonical uppercase colon-separated form. | maxLength=17 | N/A |
+| sportType | String | 0x02 | Sport type represented by this configuration. | maxLength=32 | N/A |
+| beforeOffsetSeconds | UInt32 | 0x03 | Number of whole seconds included before the detected event timestamp. | None | N/A |
+| afterOffsetSeconds | UInt32 | 0x04 | Number of whole seconds included after the detected event timestamp. | None | N/A |
+
+---
+
+### sport.setEventClipConfig
+
+Atomically set the video clip window before and after a Goal or Shot event for one device and sport type; success is represented only by the standard RPC status.
+
+- Method ID: `0x1807`
+- Domain: `sport`
+- bitOffset: `6`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `sport.eventDetection`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `OUT_OF_RANGE`, `NOT_SUPPORTED`, `NOT_FOUND`, `INVALID_STATE`, `BUSY`, `PERMISSION_DENIED`, `UNAVAILABLE`
+
+#### Request Fields
+
+Type: `SportSetEventClipConfigParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| macAddress | String | 0x01 | Target device MAC address in uppercase colon-separated form, for example AA:BB:CC:DD:EE:FF. | maxLength=17 | N/A |
+| sportType | String | 0x02 | Capability-supported sport type to configure. | maxLength=32 | N/A |
+| beforeOffsetSeconds | UInt32 | 0x03 | Number of whole seconds to include before the detected event timestamp. | None | N/A |
+| afterOffsetSeconds | UInt32 | 0x04 | Number of whole seconds to include after the detected event timestamp. | None | N/A |
+
+#### Response Fields
+
+Type: `Empty`
+
+No fields.
 
 ---
 
@@ -3167,6 +5071,288 @@ Type: `StreamActionResult`
 | ---- | :---: | :---: | ---- | :---: | ---- |
 | accepted | Boolean | 0x01 | Whether the action was accepted. | None | N/A |
 | ?state | StreamState | 0x02 | Updated STREAM runtime state, when returned. | None | Omit if not used. |
+
+---
+
+## system Methods
+
+### Methods in this domain
+
+- [system.getRebootSchedule](#systemgetrebootschedule)
+- [system.setRebootSchedule](#systemsetrebootschedule)
+- [system.getShutdownSchedule](#systemgetshutdownschedule)
+- [system.setShutdownSchedule](#systemsetshutdownschedule)
+- [system.getScriptExecutionCapabilities](#systemgetscriptexecutioncapabilities)
+- [system.createScriptExecution](#systemcreatescriptexecution)
+- [system.getScriptExecution](#systemgetscriptexecution)
+- [system.cancelScriptExecution](#systemcancelscriptexecution)
+
+---
+
+### system.getRebootSchedule
+
+Return the currently stored reboot schedule; when no schedule has been configured the device returns the factory default schedule. The schedule is returned in its stored form, so when the caller omitted timezone the result also omits timezone and the device does not fill it in.
+
+- Method ID: `0x0301`
+- Domain: `system`
+- bitOffset: `0`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `system.lifecycle`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INTERNAL_ERROR`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `SystemRebootScheduleResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| schedule | SystemSchedule | 0x01 | The stored reboot schedule (factory default when nothing has been configured). | None | N/A |
+
+---
+
+### system.setRebootSchedule
+
+Fully replace the reboot schedule; the operation is idempotent and the validated stored schedule is returned. A time not matching the required HH:mm pattern, days values outside 1-7 (1=Monday) or duplicated values, or an invalid IANA timezone returns INVALID_ARGUMENT without storing. When this schedule and the other enabled schedule resolve to the same instant in their effective timezones the request returns INVALID_STATE and nothing is stored. The device MUST serialize validation and storage of set requests so that two concurrently arriving sets cannot bypass the conflict check. If the two schedules still fire at the same instant for another reason (for example a local panel change), the device executes only the reboot and skips that shutdown occurrence. The device SHOULD rate-limit schedule-triggered actions with a product-defined minimum interval, and SHOULD require that a newly set or changed schedule first fires only after a product-defined lead time has elapsed since being stored; the occurrence that exceeds the limit is skipped. Setting the schedule requires caller authorization, otherwise PERMISSION_DENIED. Repeating an unchanged schedule succeeds without emitting an event. To swap the fire times of the two schedules, first disable the shutdown schedule, then set the reboot schedule, then re-enable the shutdown schedule; the two set calls are not atomic, so a failed step can simply be retried.
+
+- Method ID: `0x0302`
+- Domain: `system`
+- bitOffset: `1`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `system.lifecycle`
+- Possible Events: `system.lifecycleStateChanged`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INTERNAL_ERROR`, `INVALID_ARGUMENT`, `INVALID_STATE`, `PERMISSION_DENIED`
+
+#### Request Fields
+
+Type: `SystemSetRebootScheduleParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| schedule | SystemSchedule | 0x01 | Complete replacement reboot schedule; the stored schedule is replaced only after validation. | None | N/A |
+
+#### Response Fields
+
+Type: `SystemRebootScheduleResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| schedule | SystemSchedule | 0x01 | The stored reboot schedule (factory default when nothing has been configured). | None | N/A |
+
+---
+
+### system.getShutdownSchedule
+
+Return the currently stored shutdown schedule; when no schedule has been configured the device returns the factory default schedule. The schedule is returned in its stored form, so when the caller omitted timezone the result also omits timezone and the device does not fill it in.
+
+- Method ID: `0x0303`
+- Domain: `system`
+- bitOffset: `2`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `system.lifecycle`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INTERNAL_ERROR`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `SystemShutdownScheduleResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| schedule | SystemSchedule | 0x01 | The stored shutdown schedule (factory default when nothing has been configured). | None | N/A |
+
+---
+
+### system.setShutdownSchedule
+
+Fully replace the shutdown schedule; the operation is idempotent and the validated stored schedule is returned. A time not matching the required HH:mm pattern, days values outside 1-7 (1=Monday) or duplicated values, or an invalid IANA timezone returns INVALID_ARGUMENT without storing. When this schedule and the other enabled schedule resolve to the same instant in their effective timezones the request returns INVALID_STATE and nothing is stored. The device MUST serialize validation and storage of set requests so that two concurrently arriving sets cannot bypass the conflict check. If the two schedules still fire at the same instant for another reason (for example a local panel change), the device executes only the reboot and skips that shutdown occurrence. The device SHOULD rate-limit schedule-triggered actions with a product-defined minimum interval, and SHOULD require that a newly set or changed schedule first fires only after a product-defined lead time has elapsed since being stored; the occurrence that exceeds the limit is skipped. Setting the schedule requires caller authorization, otherwise PERMISSION_DENIED. Repeating an unchanged schedule succeeds without emitting an event. After a scheduled shutdown the device stays off; AXTP does not define scheduled power-on in this round, so callers enable this schedule only when a power-on path exists.
+
+- Method ID: `0x0304`
+- Domain: `system`
+- bitOffset: `3`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`, `tlv`
+- Required Capabilities: `system.lifecycle`
+- Possible Events: `system.lifecycleStateChanged`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `INTERNAL_ERROR`, `INVALID_ARGUMENT`, `INVALID_STATE`, `PERMISSION_DENIED`
+
+#### Request Fields
+
+Type: `SystemSetShutdownScheduleParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| schedule | SystemSchedule | 0x01 | Complete replacement shutdown schedule; the stored schedule is replaced only after validation. | None | N/A |
+
+#### Response Fields
+
+Type: `SystemShutdownScheduleResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| schedule | SystemSchedule | 0x01 | The stored shutdown schedule (factory default when nothing has been configured). | None | N/A |
+
+---
+
+### system.getScriptExecutionCapabilities
+
+Read local policy and limits without side effects, including enabled=false when disabled. Refresh before initial dispatch and before new work after reconnect. Existing tasks can be queried directly.
+
+- Method ID: `0x0305`
+- Domain: `system`
+- bitOffset: `4`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `system.scriptExecution`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `PERMISSION_DENIED`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `GetScriptExecutionCapabilitiesResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| capability | ScriptExecutionCapability | 0x01 | Device capability descriptor. | None | N/A |
+
+---
+
+### system.createScriptExecution
+
+Accept asynchronously without a device queue. Check current authorization and original task scope before returning an existing snapshot. While a record exists, identical decoded interpreter and script return its current snapshot even when busy or disabled. Conflicting content is INVALID_ARGUMENT. For new work, reject disabled policy or unsupported interpreter with NOT_SUPPORTED, oversize input with CAPABILITY_LIMIT_EXCEEDED, and occupied slot, unconfirmed cleanup or full cache with BUSY. Atomically deduplicate, reserve the single slot and result space and register before launch. Freeze scope, interpreter, restricted identity and limits. Only the dispatcher that durably changed pending to acceptance unknown may send once. Never automatically replay an uncertain create, including after restart. Query the same executionId instead. Requeue only on a matching BUSY with no earlier uncertain send, no known acceptance and a valid uncanceled task.
+
+- Method ID: `0x0306`
+- Domain: `system`
+- bitOffset: `5`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `system.scriptExecution`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `CAPABILITY_LIMIT_EXCEEDED`, `BUSY`
+
+#### Request Fields
+
+Type: `CreateScriptExecutionParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+| interpreter | Enum | 0x02 | Select a locally supported interpreter. Never fall back to another interpreter. | enum=shell/powershell | N/A |
+| script | String | 0x03 | Nonempty UTF-8 text within maxScriptBytes, without NUL or leading BOM. Preserve whitespace, line endings and Unicode exactly. Never log script text. | None | N/A |
+
+#### Response Fields
+
+Type: `ScriptExecutionSnapshot`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+| state | Enum | 0x02 | Running includes startup and pending cleanup. All other states are final and require no possible future launch and confirmed exit of the interpreter and all descendants. First established cause wins. Cancellation accepted before timeout yields canceled. Timeout first yields timedOut. | enum=running/succeeded/failed/timedOut/canceled | N/A |
+| ?cancelRequested | Boolean | 0x03 | True once cancellation is accepted, including canceled. Remains true for the record lifetime. | None | Default: false |
+| ?exitCode | Int64 | 0x04 | Required zero for succeeded and nonzero for failed with nonZeroExit. Omit otherwise. | None | Omit if not used. |
+| ?reason | Enum | 0x05 | Required for failed. Use launchFailed for confirmed non-start, launchUnconfirmed for startup confirmation timeout, nonZeroExit for nonzero natural exit and executionError for execution errors or missing exit code. While running only report stopUnconfirmed after the local stop confirmation deadline. Otherwise omit. | enum=launchFailed/launchUnconfirmed/nonZeroExit/executionError/stopUnconfirmed | Omit if not used. |
+
+---
+
+### system.getScriptExecution
+
+Poll by original executionId without extending retention. Return a snapshot during execution and include both streams and truncation atomically at completion. NOT_FOUND cannot prove non-execution. For uncertain acceptance retry reads within a bounded window from dispatch registration, unchanged by restart or reconnect. Preserve known terminal state and report unknown outcome if unresolved. Never regress state or merge conflicting terminal results.
+
+- Method ID: `0x0307`
+- Domain: `system`
+- bitOffset: `6`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `system.scriptExecution`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `NOT_FOUND`
+
+#### Request Fields
+
+Type: `ScriptExecutionRef`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+
+#### Response Fields
+
+Type: `ScriptExecutionResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+| state | Enum | 0x02 | Running includes startup and pending cleanup. All other states are final and require no possible future launch and confirmed exit of the interpreter and all descendants. First established cause wins. Cancellation accepted before timeout yields canceled. Timeout first yields timedOut. | enum=running/succeeded/failed/timedOut/canceled | N/A |
+| ?cancelRequested | Boolean | 0x03 | True once cancellation is accepted, including canceled. Remains true for the record lifetime. | None | Default: false |
+| ?exitCode | Int64 | 0x04 | Required zero for succeeded and nonzero for failed with nonZeroExit. Omit otherwise. | None | Omit if not used. |
+| ?reason | Enum | 0x05 | Required for failed. Use launchFailed for confirmed non-start, launchUnconfirmed for startup confirmation timeout, nonZeroExit for nonzero natural exit and executionError for execution errors or missing exit code. While running only report stopUnconfirmed after the local stop confirmation deadline. Otherwise omit. | enum=launchFailed/launchUnconfirmed/nonZeroExit/executionError/stopUnconfirmed | Omit if not used. |
+| ?stdout | String | 0x06 | Required at completion, empty if absent. At most floor(maxOutputBytes / 2) UTF-8 bytes without borrowing unused capacity. | None | Omit if not used. |
+| ?stderr | String | 0x07 | Required at completion, empty if absent. At most floor(maxOutputBytes / 2) UTF-8 bytes without borrowing unused capacity. | None | Omit if not used. |
+| ?truncated | Boolean | 0x08 | Required at completion. True if either stream lost content due to its limit. | None | Omit if not used. |
+
+---
+
+### system.cancelScriptExecution
+
+Register cancellation and stop asynchronously. Prevent launch if still possible. Return current snapshot on repeated cancellation and preserve terminal results. First established cause wins. Return INVALID_STATE if timeout or launch failure already initiated cleanup and no terminal state is available. NOT_FOUND does not confirm cancellation. Poll to confirm. A pending task withdrawn before dispatch registration is canceled locally.
+
+- Method ID: `0x0308`
+- Domain: `system`
+- bitOffset: `7`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `system.scriptExecution`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `NOT_FOUND`, `INVALID_STATE`
+
+#### Request Fields
+
+Type: `ScriptExecutionRef`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+
+#### Response Fields
+
+Type: `ScriptExecutionSnapshot`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+| state | Enum | 0x02 | Running includes startup and pending cleanup. All other states are final and require no possible future launch and confirmed exit of the interpreter and all descendants. First established cause wins. Cancellation accepted before timeout yields canceled. Timeout first yields timedOut. | enum=running/succeeded/failed/timedOut/canceled | N/A |
+| ?cancelRequested | Boolean | 0x03 | True once cancellation is accepted, including canceled. Remains true for the record lifetime. | None | Default: false |
+| ?exitCode | Int64 | 0x04 | Required zero for succeeded and nonzero for failed with nonZeroExit. Omit otherwise. | None | Omit if not used. |
+| ?reason | Enum | 0x05 | Required for failed. Use launchFailed for confirmed non-start, launchUnconfirmed for startup confirmation timeout, nonZeroExit for nonzero natural exit and executionError for execution errors or missing exit code. While running only report stopUnconfirmed after the local stop confirmation deadline. Otherwise omit. | enum=launchFailed/launchUnconfirmed/nonZeroExit/executionError/stopUnconfirmed | Omit if not used. |
 
 ---
 
@@ -3574,6 +5760,16 @@ Type: `AudioStreamStatsReportedEvent`
 - [cast.windowChanged](#castwindowchanged)
 - [cast.backendChanged](#castbackendchanged)
 - [cast.flowControlChanged](#castflowcontrolchanged)
+- [cast.receiversChanged](#castreceiverschanged)
+- [cast.sessionsChanged](#castsessionschanged)
+- [cast.presentationChanged](#castpresentationchanged)
+- [cast.audioPolicyChanged](#castaudiopolicychanged)
+- [cast.controlOperationChanged](#castcontroloperationchanged)
+- [cast.presentationSettingsChanged](#castpresentationsettingschanged)
+- [cast.webcastBackendChanged](#castwebcastbackendchanged)
+- [cast.airplayChanged](#castairplaychanged)
+- [cast.touchbackChanged](#casttouchbackchanged)
+- [cast.touchbackMasterChanged](#casttouchbackmasterchanged)
 
 ---
 
@@ -3775,6 +5971,7 @@ Type: `CastPinCodeChangedEvent`
 | config | CastPinCodeConfig | 0x02 | PIN state after the change. | None | N/A |
 | ?reason | Enum | 0x03 | Change reason. | enum=externalSet/localUi/generated/backendChanged/unknown | Omit if not used. |
 | ?updatedAt | String | 0x04 | Timestamp for this event. | maxLength=64 | Omit if not used. |
+| ?challenge | CastPinCodeChallenge | 0x05 | Affected AirPlay identity; secret omitted after consumption or expiry. | None | Omit if not used. |
 
 ---
 
@@ -3803,6 +6000,7 @@ Type: `CastPinCodeRequiredEvent`
 | ?visibility | Enum | 0x04 | Visibility policy for this event payload. | enum=hidden/authorizedOnly/localUi/both | Omit if not used. |
 | ?redactionRequired | Boolean | 0x05 | Whether logs and diagnostics must redact this PIN value. | None | Default: true |
 | ?requestedAt | String | 0x06 | Timestamp when PIN input was requested. | maxLength=64 | Omit if not used. |
+| ?config | CastPinCodeConfig | 0x07 | Exact AirPlay code state for this occurrence, including challenge identity. | None | Omit if not used. |
 
 ---
 
@@ -3856,6 +6054,7 @@ Type: `CastWindowChangedEvent`
 | state | CastWindowState | 0x02 | Window state after the change. | None | N/A |
 | ?reason | Enum | 0x03 | Change reason. | enum=externalSet/localUi/sessionStarted/sessionStopped/unknown | Omit if not used. |
 | ?updatedAt | String | 0x04 | Timestamp for this event. | maxLength=64 | Omit if not used. |
+| ?controlContext | CastControlEventContext | 0x05 | Optional v1 commit context; absent legacy events do not advance the multi-control sequence. | None | Omit if not used. |
 
 ---
 
@@ -3916,6 +6115,246 @@ Type: `CastFlowControlChangedEvent`
 
 ---
 
+### cast.receiversChanged
+
+Replace the receiver section after a logical control commit; not a full status event.
+
+- Event ID: `0x160D`
+- Domain: `cast`
+- bitOffset: `12`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `receiver availability changed`
+- Required Capabilities: `cast.presentation`
+
+#### Payload Fields
+
+Type: `CastReceiversChangedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| context | CastControlEventContext | 0x01 | Required v1 commit context. | None | N/A |
+| receivers | Array<CastReceiverState> | 0x02 | Complete current bounded receiver collection. | array.itemType=CastReceiverState | N/A |
+
+---
+
+### cast.sessionsChanged
+
+Replace the current multi-session collection as one part of an atomic control commit group.
+
+- Event ID: `0x160E`
+- Domain: `cast`
+- bitOffset: `13`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `session joined`, `session removed`, `session media state changed`
+- Required Capabilities: `cast.presentation`
+
+#### Payload Fields
+
+Type: `CastSessionsChangedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| context | CastControlEventContext | 0x01 | Required v1 commit context. | None | N/A |
+| sessions | Array<CastMultiSessionState> | 0x02 | Complete current bounded session collection. | array.itemType=CastMultiSessionState | N/A |
+
+---
+
+### cast.presentationChanged
+
+Replace only presentation slots, layout and capacity after a logical control commit.
+
+- Event ID: `0x160F`
+- Domain: `cast`
+- bitOffset: `14`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `presentation binding changed`, `lifecycle changed`, `capacity changed`, `layout changed`
+- Required Capabilities: `cast.presentation`
+
+#### Payload Fields
+
+Type: `CastPresentationChangedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| context | CastControlEventContext | 0x01 | Required v1 commit context. | None | N/A |
+| presentation | CastPresentationState | 0x02 | Complete current presentation state. | None | N/A |
+
+---
+
+### cast.audioPolicyChanged
+
+Replace audio policy intent and effective participation sets after a control commit.
+
+- Event ID: `0x1610`
+- Domain: `cast`
+- bitOffset: `15`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `enabled intent changed`, `effective audio participation changed`, `audio policy changed`
+- Required Capabilities: `cast.audioPolicy`
+
+#### Payload Fields
+
+Type: `CastAudioPolicyChangedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| context | CastControlEventContext | 0x01 | Required v1 commit context. | None | N/A |
+| audioPolicy | CastAudioPolicyState | 0x02 | Complete selected/effective audio policy state. | None | N/A |
+
+---
+
+### cast.controlOperationChanged
+
+Publish one admitted P0 per-session operation record; P1 settings progress uses RPC/query and its independent settings event, never this sequence.
+
+- Event ID: `0x1611`
+- Domain: `cast`
+- bitOffset: `16`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `operation admitted`, `operation terminal`
+- Required Capabilities: `cast.controlOperations`
+
+#### Payload Fields
+
+Type: `CastControlOperationChangedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| context | CastControlEventContext | 0x01 | Required v1 commit context; may be an operation-only group. | None | N/A |
+| operation | CastControlOperation | 0x02 | One admitted queued or terminal operation record. | None | N/A |
+
+---
+
+### cast.presentationSettingsChanged
+
+Replace complete settings state using independent settingsContext/settingsEventSequence; never consumes the P0 eventSequence.
+
+- Event ID: `0x1612`
+- Domain: `cast`
+- bitOffset: `17`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `desired setting committed`, `adopted policy changed`, `storage observation changed`, `settings issue or lock changed`
+- Required Capabilities: `cast.presentationSettings`
+
+#### Payload Fields
+
+Type: `CastPresentationSettingsChangedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| settingsContext | CastSettingsEventContext | 0x01 | Independent required settings cursor matching payload versions. | None | N/A |
+| settings | CastPresentationSettingsState | 0x02 | Full post-commit settings state | None | N/A |
+
+---
+
+### cast.webcastBackendChanged
+
+Replace complete WebCast backend state using independent backendContext; never consumes P0 or settings event sequences.
+
+- Event ID: `0x1613`
+- Domain: `cast`
+- bitOffset: `18`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `join backend selection changed`, `signaling availability changed`, `local listener lifecycle changed`, `peer connectivity changed`, `backend error changed`
+- Required Capabilities: `cast.webcastBackend`
+
+#### Payload Fields
+
+Type: `CastWebCastBackendSnapshot`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| backendContext | CastWebCastBackendContext | 0x01 | Epoch and independent revision/event barrier committed with this state. | None | N/A |
+| state | CastWebCastBackendState | 0x02 | Complete safe backend state rather than a delta. | None | N/A |
+
+---
+
+### cast.airplayChanged
+
+Replace secret-free AirPlay discovery and authentication state as a P0 commit part.
+
+- Event ID: `0x1614`
+- Domain: `cast`
+- bitOffset: `19`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `discovery changed`, `authentication attempt changed`
+- Required Capabilities: `cast.airplayControl`
+
+#### Payload Fields
+
+Type: `CastAirPlayChangedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| context | CastControlEventContext | 0x01 | Required atomic commit context. | None | N/A |
+| airplay | CastAirPlayControlState | 0x02 | Complete secret-free state. | None | N/A |
+
+---
+
+### cast.touchbackChanged
+
+Per-target gate, input lifecycle, accepted types, source quality or geometry changed.
+
+- Event ID: `0x1615`
+- Domain: `cast`
+- bitOffset: `20`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `cast.setTouchbackEnabled`, `cast.setTouchbackResolutionPreference`, `cast.setInputMode`, `stream open`, `stream close`, `disconnect`
+- Required Capabilities: `cast.touchback`
+
+#### Payload Fields
+
+Type: `CastTouchbackChangedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| state | CastTouchbackState | 0x01 | Current target state. | None | N/A |
+| changedFields | Array<String> | 0x02 | Changed state fields. | array.itemType=string | N/A |
+| accepted | Boolean | 0x03 | Whether the owner lane accepted the triggering request. | None | N/A |
+
+---
+
+### cast.touchbackMasterChanged
+
+Receiver-wide input gate changed; clients replace the full state and resnapshot target gates.
+
+- Event ID: `0x1616`
+- Domain: `cast`
+- bitOffset: `21`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `cast.setTouchbackMaster`, `receiver local gate changed`
+- Required Capabilities: `cast.touchback`
+
+#### Payload Fields
+
+Type: `CastTouchbackMasterChangedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| state | CastTouchbackMasterState | 0x01 | Current complete receiver-wide gate state. | None | N/A |
+
+---
+
 ## device Events
 
 ### Events in this domain
@@ -3926,7 +6365,7 @@ Type: `CastFlowControlChangedEvent`
 
 ### device.enrollmentStateChanged
 
-Emitted after device.setEnrollmentState actually changes the enrollment state, or after a device-internal policy modifies it (e.g. pairing code expiry fallback, server-side revoke).
+Emitted after device.setEnrollmentState actually changes the enrollment state, after device.unenroll succeeds and the device enters unenrolling or finishes cleanup, or after a device-internal policy modifies it (e.g. pairing code expiry fallback, server-side revoke).
 
 - Event ID: `0x0102`
 - Domain: `device`
@@ -3934,7 +6373,7 @@ Emitted after device.setEnrollmentState actually changes the enrollment state, o
 - Status: `draft`
 - Severity: `info`
 - Added in v1.0.0
-- Trigger: `device.setEnrollmentState`
+- Trigger: `device.setEnrollmentState`, `device.unenroll`
 - Required Capabilities: `device.enrollment`
 
 #### Payload Fields
@@ -3945,8 +6384,8 @@ Type: `DeviceEnrollmentStateChangedEvent`
 | ---- | :---: | :---: | ---- | :---: | ---- |
 | state | DeviceEnrollmentInfo | 0x01 | Enrollment state after the change. | None | N/A |
 | ?previousState | Enum | 0x02 | State enum value (not a full object) before the change; candidate values are the same DeviceEnrollmentInfo.state set. | None | Omit if not used. |
-| ?reason | Enum | 0x03 | Change reason; candidate values include pairing_code_used, server_claimed, user_unenrolled, admin_reset, and unknown (default). | None | Omit if not used. |
-| ?triggerMethod | Enum | 0x04 | Operation type that triggered the change; candidate values include setEnrollmentState (explicit call), getPairingCode (indirect, for code-expiry fallback), and server_sync (device-internal such as code-expiry rollback or server-side revoke). triggerId MUST be omitted when triggerMethod is server_sync. [REVIEW-ADOPTED-SCOPED] | None | Omit if not used. |
+| ?reason | Enum | 0x03 | Change reason; candidate values include pairing_code_used, server_claimed, user_unenrolled, admin_reset, device_reset, and unknown (default). | None | Omit if not used. |
+| ?triggerMethod | Enum | 0x04 | Operation type that triggered the change; candidate values include setEnrollmentState (explicit call), unenroll (device-initiated unenroll whose request succeeded), getPairingCode (indirect, for code-expiry fallback), and server_sync (device-internal such as code-expiry rollback or server-side revoke). triggerId MUST be omitted when triggerMethod is server_sync. [REVIEW-ADOPTED-SCOPED] | None | Omit if not used. |
 | ?triggerId | String | 0x05 | RPC request id of the triggering operation. Omitted when triggerMethod is server_sync. [REVIEW-ADOPTED-SCOPED] | maxLength=64 | Omit if not used. |
 
 ---
@@ -4258,7 +6697,7 @@ Type: `SignagePlaylistConfigChangedEvent`
 
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
-| reason | Enum | 0x01 | Change reason; candidate values include set_config (triggered by setPlaylistConfig) and reset_config (triggered by resetPlaylistConfig). | None | N/A |
+| reason | Enum | 0x01 | Change reason; set_config (configuration replaced via signage.setPlaylistConfig) and reset_config (configuration restored to factory default via signage.resetPlaylistConfig). | enum=set_config/reset_config | N/A |
 | ?playlists | Array<SignagePlaylist> | 0x02 | Optional playlist objects representing the full post-change configuration. The device MAY omit it to shrink the payload; when omitted the client MUST call signage.getPlaylistConfig to reconcile. | schema=SignagePlaylist, array.itemType=SignagePlaylist, array.itemSchema=SignagePlaylist | Omit if not used. |
 
 ---
@@ -4321,6 +6760,70 @@ Type: `SoftwareUpdatePolicyChangedEvent`
 | policy | LauncherUpdatePolicy | 0x02 | Full post-change update policy fragment (not a patch). For the launcher target this is the LauncherUpdatePolicy structure; see SoftwareUpdatePolicy.policy. | None | N/A |
 | ?changedFields | Array<String> | 0x03 | Optional changed field paths using dot notation for nested levels, e.g. schedule.start. Omitted when the device cannot compute the diff. | array.itemType=string | Omit if not used. |
 | ?reason | Enum | 0x04 | Change reason; candidate values include user_request (triggered by setUpdatePolicy), restore_default (triggered by resetUpdatePolicy), device_policy (triggered by device-internal policy), and unknown (default when the reason is not reported). | None | Omit if not used. |
+
+---
+
+## sport Events
+
+### Events in this domain
+
+- [sport.eventDetectionStateChanged](#sporteventdetectionstatechanged)
+- [sport.eventDetected](#sporteventdetected)
+
+---
+
+### sport.eventDetectionStateChanged
+
+Emitted when one sport type changes effective enabled state, runtime state, availability, or apply state.
+
+- Event ID: `0x1801`
+- Domain: `sport`
+- bitOffset: `0`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `sport.setEventDetectionConfig`, `device restart`, `restore default`, `local policy`, `detector availability change`
+- Required Capabilities: `sport.eventDetection`
+
+#### Payload Fields
+
+Type: `SportEventDetectionStateChangedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| state | SportEventDetectionState | 0x01 | Complete state after the change. | None | N/A |
+| source | Enum | 0x02 | Source of the state change. | enum=remoteApp/localPolicy/restart/restore/unknown | N/A |
+| ?reason | String | 0x03 | State change or unavailable reason summary. | maxLength=128 | Omit if not used. |
+
+---
+
+### sport.eventDetected
+
+Emitted when an enabled sport detector identifies a registered business event using a sport and event type discriminator.
+
+- Event ID: `0x1802`
+- Domain: `sport`
+- bitOffset: `1`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `registered sport event detected`, `detector ready`, `detector degraded when policy permits`
+- Required Capabilities: `sport.eventDetection`
+
+#### Payload Fields
+
+Type: `SportEventDetectedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| eventId | String | 0x01 | Device event identifier used for deduplication. | maxLength=128 | N/A |
+| sequence | UInt64 | 0x02 | Monotonic candidate event sequence used for ordering. | None | N/A |
+| sportType | String | 0x03 | Sport type discriminator. | maxLength=32 | N/A |
+| eventType | String | 0x04 | Registered event type discriminator within the sport type. | maxLength=64 | N/A |
+| occurredAt | String | 0x05 | Device timestamp of the detected event. | maxLength=64 | N/A |
+| ?confidence | Number | 0x06 | Optional detector confidence in the range 0.0 to 1.0. | min=0, max=1 | Omit if not used. |
+| ?trainingSessionId | String | 0x07 | Optional training session association. | maxLength=128 | Omit if not used. |
+| details | SportEventDetails | 0x08 | Discriminator-qualified event details; the MVP basketball projection uses shotId, goalId, releaseType, and goalType. | None | N/A |
 
 ---
 
@@ -4439,6 +6942,42 @@ Type: `StreamClockReportEvent`
 | ?video | StreamClockMediaAnchor | 0x0A | Optional video media timeline anchor. | None | Omit if not used. |
 | ?discontinuity | Boolean | 0x0B | Whether this report follows a media or source clock discontinuity. | None | Default: false |
 | ?reason | Enum | 0x0C | Report reason. | enum=periodic/streamOpened/streamResumed/discontinuity/sourceReset/diagnosticSample/unknown | Omit if not used. |
+
+---
+
+## system Events
+
+### Events in this domain
+
+- [system.lifecycleStateChanged](#systemlifecyclestatechanged)
+
+---
+
+### system.lifecycleStateChanged
+
+Emitted only when the stored reboot or shutdown schedule actually changes; a set that leaves the stored schedule unchanged emits nothing. reason is schedule_updated for set-triggered changes and restore_default for factory restore. The event carries the post-change schedule snapshot so callers can reconcile without an extra get.
+
+- Event ID: `0x0301`
+- Domain: `system`
+- bitOffset: `0`
+- Status: `draft`
+- Severity: `info`
+- Added in v1.0.0
+- Trigger: `system.setRebootSchedule`, `system.setShutdownSchedule`
+- Required Capabilities: `system.lifecycle`
+
+#### Payload Fields
+
+Type: `SystemLifecycleStateChangedEvent`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| changedFields | Array<String> | 0x01 | Names of the schedule fields that changed; values are rebootSchedule and shutdownSchedule. | array.itemType=string | N/A |
+| ?source | Enum | 0x02 | Change source; omitted or unknown means the device cannot attribute the change. | enum=remoteApp/localPanel/devicePolicy/adapter/unknown | Omit if not used. |
+| ?reason | Enum | 0x03 | Change reason; schedule_updated (changed via system.setRebootSchedule or system.setShutdownSchedule) and restore_default (factory reset returned the schedule to defaults). | enum=schedule_updated/restore_default/unknown | Omit if not used. |
+| ?stateRevision | UInt32 | 0x04 | Monotonic schedule state revision used for multi-client sync and event deduplication. | None | Omit if not used. |
+| ?rebootSchedule | SystemSchedule | 0x05 | Post-change reboot schedule snapshot; present when changedFields contains rebootSchedule. | None | Omit if not used. |
+| ?shutdownSchedule | SystemSchedule | 0x06 | Post-change shutdown schedule snapshot; present when changedFields contains shutdownSchedule. | None | Omit if not used. |
 
 ---
 
@@ -4803,6 +7342,137 @@ Voice activity detection configuration object.
 
 ---
 
+## CastAirPlayAuthenticationAttempt
+
+Authentication identity is not a media session; never contains a password or client address.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| attemptId | String | 0x01 | Service-minted decimal uint64 attempt identity. | maxLength=20 | N/A |
+| challengeId | String | 0x02 | Canonical decimal uint64 challenge generation; zero before a challenge. | maxLength=20 | N/A |
+| displayRequestId | String | 0x03 | Canonical decimal uint64 prompt occurrence; retrying the same challenge may change it. | maxLength=20 | N/A |
+| state | Enum | 0x04 | Observed phase; transport closure alone never claims user cancellation. | enum=incoming/waitingForPassword/authenticated/ended/failed/timedOut | N/A |
+| ?reason | String | 0x05 | Bounded non-sensitive reason. | maxLength=64 | Omit if not used. |
+
+---
+
+## CastAirPlayControlState
+
+Current discovery and bounded authentication observations without credentials.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| enabled | Boolean | 0x01 | Startup protocol enablement. | None | N/A |
+| displayName | String | 0x02 | Actual configured discovery name. | maxLength=128 | N/A |
+| publishState | Enum | 0x03 | Observed discovery publication state. | enum=published/republishing/pending/failed/unpublished | N/A |
+| randomPasswordEnabled | Boolean | 0x04 | Startup random-password policy. | None | N/A |
+| attempts | Array<CastAirPlayAuthenticationAttempt> | 0x05 | Bounded active and recently ended authentication attempts. | array.itemType=CastAirPlayAuthenticationAttempt | N/A |
+| ?observationDrops | String | 0x06 | Decimal uint64 count of bounded authentication observations dropped before host commit; resynchronize state when it changes. | maxLength=20 | Omit if not used. |
+
+---
+
+## CastAudioPolicyState
+
+Selected intent and effective audio participation captured with the same session/slot projection.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlMode | Enum | 0x01 | Current control policy; writes do not implicitly reset it. | enum=automatic/manual | N/A |
+| mixMode | Enum | 0x02 | Current mixing policy. | enum=exclusive/mix | N/A |
+| enabledSessions | Array<CastSessionRef> | 0x03 | Unique current session references with enabled intent. | array.itemType=CastSessionRef | N/A |
+| effectiveAudioSessions | Array<CastSessionRef> | 0x04 | Unique current effective participants; neither set proves human-audible sound. | array.itemType=CastSessionRef | N/A |
+| ?appliedGains | Array<CastMeetingAudioGain> | 0x05 | Successfully applied weights aligned with effective participants; optional meeting extension. | array.itemType=CastMeetingAudioGain | Omit if not used. |
+| masterMuted | Boolean | 0x06 | Global output gate including future admissions; does not erase per-session intent. | None | N/A |
+
+---
+
+## CastControlEventContext
+
+Atomic feature commit group context; all parts share epoch/version/revision/batchId/partCount.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Selected control version; P0 uses 1. | None | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case UUID identifying the current host epoch. | maxLength=36 | N/A |
+| revision | String | 0x03 | Canonical decimal uint64 control revision; operation-only batches may retain the current revision. | maxLength=20 | N/A |
+| eventSequence | String | 0x04 | Canonical decimal uint64 string equal to batchId plus partIndex. | maxLength=20 | N/A |
+| batchId | String | 0x05 | Canonical decimal uint64 string equal to the first eventSequence of the group. | maxLength=20 | N/A |
+| partIndex | UInt32 | 0x06 | Zero-based part index strictly less than partCount. | None | N/A |
+| partCount | UInt32 | 0x07 | Positive complete group size; clients apply only after every part is present. | min=1 | N/A |
+
+---
+
+## CastControlLimits
+
+Instance-specific positive uint32 limits; admission reserves result storage and returns BUSY on saturation.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| maxPendingOperations | UInt32 | 0x01 | Maximum globally pending admitted operations. | min=1 | N/A |
+| maxPendingPerClient | UInt32 | 0x02 | Maximum pending operations for one client instance. | min=1 | N/A |
+| maxRetainedResults | UInt32 | 0x03 | Maximum retained records including reserved pending results. | min=1 | N/A |
+| replayWindowMs | UInt32 | 0x04 | Guaranteed dedup/result window from admission using host monotonic time; pending records survive until terminal. | min=1 | N/A |
+| maxEventBufferEvents | UInt32 | 0x05 | Bounded event count used for initial sync and slow-client handling. | min=1 | N/A |
+| maxEventBufferBytes | UInt32 | 0x06 | Bounded buffered event bytes. | min=1 | N/A |
+| maxRequestBytes | UInt32 | 0x07 | Maximum admitted request bytes. | min=1 | N/A |
+| maxSnapshotBytes | UInt32 | 0x08 | Maximum atomic snapshot bytes including bounded collections. | min=1 | N/A |
+
+---
+
+## CastControlSnapshotCursor
+
+One atomic logical capture and its complete published-event barrier; counters never wrap within an epoch.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Selected control version; P0 uses 1. | None | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case UUID text; fresh for each host start. | maxLength=36 | N/A |
+| revision | String | 0x03 | Canonical decimal uint64 logical control revision. | maxLength=20 | N/A |
+| eventSequence | String | 0x04 | Canonical decimal uint64 string; snapshot includes every complete published batch through this barrier. | maxLength=20 | N/A |
+
+---
+
+## CastControlTarget
+
+Exact presentation fences; params.runtimeInstanceId completes the target and all fences are rechecked atomically at mutation.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| session | CastSessionRef | 0x01 | Shared runtime session and generation. | None | N/A |
+| slotId | UInt32 | 0x02 | Opaque slot identifier; never an array index. | None | N/A |
+| bindingGeneration | String | 0x03 | Canonical decimal uint64 string fencing slot reuse. | maxLength=20 | N/A |
+| lifecycleGeneration | String | 0x04 | Canonical decimal uint64 string fencing presentation lifecycle replacement. | maxLength=20 | N/A |
+
+---
+
+## CastGestureSettings
+
+Receiver touch-to-mouse interpretation; physical wheel input never uses scrollSpeed. Omitted scrollSpeed means 1x.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| rightClick | Enum | 0x01 | Enabled right-click gesture. | enum=two-finger-tap/long-press/both | N/A |
+| rightHoldMs | UInt32 | 0x02 | Stationary hold threshold in milliseconds. | min=600, max=2000 | N/A |
+| scrollDirection | Enum | 0x03 | Receiver gesture direction mapping. | enum=follow-finger/reverse | N/A |
+| feedback | Boolean | 0x04 | Show local gesture feedback. | None | N/A |
+| ?scrollSpeed | Number | 0x05 | Finite gesture scroll multiplier; defaults to 1. | min=0.5, max=4 | Omit if not used. |
+
+---
+
+## CastInputSourceInfo
+
+Authenticated integration metadata; never substitutes for consent or openStream acceptance.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| platform | String | 0x01 | Actual source platform or unknown. | maxLength=64 | N/A |
+| clientKind | String | 0x02 | Actual integration kind or unknown. | maxLength=64 | N/A |
+| product | String | 0x03 | Actual integration product or unknown. | maxLength=128 | N/A |
+| displaySurface | String | 0x04 | Actual selected display surface or unknown. | maxLength=64 | N/A |
+| ?displayRole | String | 0x05 | Observed display role when available. | maxLength=64 | Omit if not used. |
+
+---
+
 ## CastLastError
 
 Redactable backend or receiver error summary.
@@ -4832,6 +7502,72 @@ Low-frequency media summary for a cast session.
 
 ---
 
+## CastMeetingAudioGain
+
+Observed applied audio branch weight separate from enabled intent and physical listening quality.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| session | CastSessionRef | 0x01 | Exact audible participant. | None | N/A |
+| gainPpm | UInt32 | 0x02 | Rounded linear gain parts per million in 0..1000000; not perceived loudness percent. | None | N/A |
+
+---
+
+## CastMeetingPresentationState
+
+Meeting policy and transient emphasis captured at the existing P0 commit boundary; no media-quality claims.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| mode | Enum | 0x02 | Primary selection policy inside Presentation only; never automatically enters it from Grid. | enum=manual/automatic | N/A |
+| sidebar | Enum | 0x03 | Preview rail position. | enum=left/right | N/A |
+| audioFollow | Boolean | 0x04 | Follow preference preserved while inactive. | None | N/A |
+| revision | String | 0x05 | Canonical decimal uint64 meeting identity revision for optimistic commands. | maxLength=20 | N/A |
+| ?primary | CastSessionRef | 0x07 | Current exact primary identity; omitted in base split. | None | Omit if not used. |
+| sidebarPage | UInt32 | 0x08 | Zero-based preview page. | None | N/A |
+| sidebarPageCount | UInt32 | 0x09 | Current bounded page count including an empty page. | min=1 | N/A |
+| mainSharePermille | UInt32 | 0x0A | Fixed logical width share; this profile uses 840. | None | N/A |
+| audioFollowActive | Boolean | 0x0B | Whether follow policy currently has an eligible primary; not audible output. | None | N/A |
+| ?view | Enum | 0x0C | Present only in Presentation layout; omitted in Grid. | enum=sidebar/focus | Omit if not used. |
+| ?focusOnDoubleClick | Boolean | 0x0D | Main-body double-click Focus entry preference; absent means true. Explicit focus API remains independent. | None | Omit if not used. |
+| ?gridOnDoubleClick | Boolean | 0x0E | Include Grid in main-body double-click cycle; absent means false. With Focus enabled the cycle is Grid to Sidebar to Focus to Grid. | None | Omit if not used. |
+| ?autoEnter | Boolean | 0x0F | Automatic layout entry preference; absent means unsupported. Independent of primary selection. | None | Omit if not used. |
+| ?autoEnterSuppressed | Boolean | 0x10 | Explicit Grid suspends auto-entry for this source round; resets on complete withdrawal or explicit re-enabling. Transient and never persisted. | None | Omit if not used. |
+
+---
+
+## CastMultiSessionState
+
+Current shared runtime session with independent connection, eligibility and media facts.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| session | CastSessionRef | 0x01 | Shared runtime session reference. | None | N/A |
+| receiverId | String | 0x02 | Nonempty reference to a receiver in the same projection. | maxLength=128 | N/A |
+| protocol | Enum | 0x03 | Actual session protocol; legacy enums remain unchanged. | enum=hid/airplay/webcast/unknown | N/A |
+| receiverState | Enum | 0x04 | Protocol receiver session state; no frames does not imply disconnection. | enum=opening/open/mediaStarting/mediaActive/stopping/closed/failed | N/A |
+| presentationEligibility | Enum | 0x05 | Presentation eligibility distinct from authentication and connection. | enum=notEligible/priming/mediaReady/presented/withdrawing/notPresented | N/A |
+| videoTrackOpen | Boolean | 0x06 | Whether the video track is open; not proof of rendered frames. | None | N/A |
+| audioTrackOpen | Boolean | 0x07 | Whether the audio track is open; not proof of audible output. | None | N/A |
+| ?audioReadiness | Enum | 0x08 | Audio readiness when observed. | enum=unknown/absent/priming/ready/recovering | Omit if not used. |
+| ?displayName | String | 0x09 | Safe user-visible name; not a target identity. | maxLength=128 | Omit if not used. |
+
+---
+
+## CastPinCodeChallenge
+
+One live AirPlay authentication challenge, never a media session.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| attemptId | String | 0x01 | Authentication attempt identity; canonical decimal uint64 string. | maxLength=20 | N/A |
+| challengeId | String | 0x02 | Exact credential generation; canonical decimal uint64 string. | maxLength=20 | N/A |
+| displayRequestId | String | 0x03 | Display occurrence, independent of credential lifetime; canonical decimal uint64 string. | maxLength=20 | N/A |
+| ?pinCode | String | 0x04 | Live secret, omitted unless explicitly requested or in a dedicated PIN event. | None | Omit if not used. |
+| ?codeGeneration | String | 0x05 | Canonical decimal uint64 prepared or replacement credential generation frozen for this request. | maxLength=20 | Omit if not used. |
+
+---
+
 ## CastPinCodeStatusSummary
 
 Snapshot PIN summary for status views.
@@ -4844,6 +7580,265 @@ Snapshot PIN summary for status views.
 | ?pinCode | String | 0x04 | Plaintext PIN value when visible to the caller. | None | Omit if not used. |
 | ?redacted | Boolean | 0x05 | Whether sensitive fields were withheld. | None | Omit if not used. |
 | ?visibility | Enum | 0x06 | Visibility policy applied to this summary. | enum=hidden/authorizedOnly/localUi/both | Omit if not used. |
+
+---
+
+## CastPresentationSettingIssue
+
+One safe supported-field observation; historical failure and current policy remain distinct.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| field | String | 0x01 | One supported setting field name. | maxLength=64 | N/A |
+| kind | Enum | 0x02 | Structured limitation/failure classification. | enum=limitedByValidation/limitedByHardLimit/liveApplyFailed/startupFailed/locked/unknown | N/A |
+| ?reason | String | 0x03 | Bounded sanitized reason; no secret/path leakage. | maxLength=128 | Omit if not used. |
+| ?statusCode | UInt32 | 0x04 | Optional standard AXTP numeric status. | None | Omit if not used. |
+
+---
+
+## CastPresentationSettingsOperationResult
+
+Truthful independent configuration/application/persistence results; failed may still include stored/configured commits.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| field | String | 0x01 | Unique requested setting field. | maxLength=64 | N/A |
+| settingsRevision | String | 0x02 | Canonical decimal uint64 most recently confirmed settings revision; terminal uses completion/check version. | maxLength=20 | N/A |
+| configurationStatus | Enum | 0x03 | Whether this intent changed desired configuration. | enum=notCommitted/unchanged/committed | N/A |
+| applicationStatus | Enum | 0x04 | Confirmed policy adoption or deferred restart intent; not media audibility/restart proof. | enum=notAttempted/unchanged/applied/pendingRestart/failed | N/A |
+| persistenceStatus | Enum | 0x05 | Explicit field-only storage outcome distinct from equality with known persistedValues. | enum=notRequested/pending/unchanged/stored/failed | N/A |
+| ?appliedControlRevision | String | 0x06 | Optional canonical decimal uint64 associated P0 policy revision. | maxLength=20 | Omit if not used. |
+
+---
+
+## CastPresentationSettingsPatch
+
+All fields optional structurally but exactly one key required semantically; unknown patch keys rejected and conditional choices come from capability.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| ?layoutMode | Enum | 0x01 | Selected product layout; complete source withdrawal returns to grid. | enum=grid/presentation | Omit if not used. |
+| ?audioControlMode | Enum | 0x02 | Declared audio control mode; same confirmed value does not reset selection. | enum=automatic/manual | Omit if not used. |
+| ?audioMixMode | Enum | 0x03 | Declared audio mix mode; no implicit inverse-mode rollback. | enum=exclusive/mix | Omit if not used. |
+| ?capacity | UInt32 | 0x04 | One declared capacity choice; no global product maximum or default. | min=1 | Omit if not used. |
+| ?enabledProtocols | Array<String> | 0x05 | Duplicate-free set from declared hid/airplay/webcast protocols; empty only when minEnabledProtocols is explicitly zero. | array.itemType=string | Omit if not used. |
+| ?profileHint | String | 0x06 | Nonempty declared opaque product profile identifier; not a wire profile. | maxLength=64 | Omit if not used. |
+| ?contentAdaptation | Enum | 0x07 | Content aspect adaptation independent of Layout. | enum=fixed/auto-fit | Omit if not used. |
+| ?presentationMode | Enum | 0x08 | Meeting visual entry policy; not global audio policy. | enum=manual/automatic | Omit if not used. |
+| ?presentationSidebar | Enum | 0x09 | Meeting rail position independent of base layoutMode. | enum=left/right | Omit if not used. |
+| ?presentationAudioFollow | Boolean | 0x0A | Remembered follow preference independent of activity and global audio control mode. | None | Omit if not used. |
+| ?presentationFocusOnDoubleClick | Boolean | 0x0B | Remembered main-body double-click Focus entry preference; default true. Disabling restores Sidebar from Focus. | None | Omit if not used. |
+| ?presentationGridOnDoubleClick | Boolean | 0x0C | Remembered inclusion of Grid in main-body double-click cycle; default false. Independent of Focus entry. | None | Omit if not used. |
+| ?presentationAutoEnter | Boolean | 0x0D | Automatic Grid to Sidebar entry at two presented sources; independent of primary selection. Explicit Grid suppresses entry until full withdrawal. | None | Omit if not used. |
+| ?canvasMode | Enum | 0x0E | Canvas sizing policy for normalized input geometry. | enum=adaptive/fixed | Omit if not used. |
+| ?baseWidth | UInt32 | 0x0F | Fixed or preferred canvas width in pixels. | min=1, max=16384 | Omit if not used. |
+| ?baseHeight | UInt32 | 0x10 | Fixed or preferred canvas height in pixels. | min=1, max=16384 | Omit if not used. |
+| ?maxWidth | UInt32 | 0x11 | Adaptive canvas maximum width in pixels. | min=1, max=16384 | Omit if not used. |
+| ?maxHeight | UInt32 | 0x12 | Adaptive canvas maximum height in pixels. | min=1, max=16384 | Omit if not used. |
+| ?topBarTrigger | Enum | 0x13 | Timing for appearance of the enabled receiver controls and background. | enum=none/top-click/canvas-click/always | Omit if not used. |
+| ?topBarShowCastCode | Boolean | 0x14 | Whether the regular Cast Code appears in the visible receiver top bar. | None | Omit if not used. |
+| ?topBarShowDebug | Boolean | 0x15 | Whether the visible receiver top bar offers the local debugging entry. | None | Omit if not used. |
+| ?startupWindowMode | Enum | 0x16 | Restart-only initial local receiver window mode. | enum=fullscreen/windowed | Omit if not used. |
+| ?topBarShowLayout | Boolean | 0x17 | Whether to show the layout selector at the left of the receiver chrome. | None | Omit if not used. |
+| ?topBarShowMinimize | Boolean | 0x18 | Whether to show the window minimize button. | None | Omit if not used. |
+| ?topBarShowMaximize | Boolean | 0x19 | Whether to show the window maximize button. | None | Omit if not used. |
+| ?topBarShowBackground | Boolean | 0x1A | Whether to show the full-width top bar background independently of its elements. | None | Omit if not used. |
+
+---
+
+## CastPresentationSettingsState
+
+Full bounded settings state; desired/adopted/startup/stored facts and two independent event barriers must never be conflated.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| settingsRevision | String | 0x01 | Canonical decimal uint64 settings fact version within the runtime epoch. | maxLength=20 | N/A |
+| settingsEventSequence | String | 0x02 | Canonical decimal uint64 settings publication barrier; independent of P0 eventSequence. | maxLength=20 | N/A |
+| configured | CastPresentationSettingsValues | 0x03 | Complete supported desired settings including temporary changes. | None | N/A |
+| applied | CastPresentationSettingsValues | 0x04 | Confirmed actually adopted values; unconfirmed fields omitted with issues. | None | N/A |
+| activeStartup | CastPresentationStartupSettings | 0x05 | Restart-only intent accepted at current startup; used to compute pendingRestart. | None | N/A |
+| pendingRestart | Array<String> | 0x06 | Unique restart-only fields where configured differs from activeStartup; applied capacity limits do not create permanent pending. | array.itemType=string | N/A |
+| persisted | Boolean | 0x07 | True iff desired settings equal known stored/startup projection; false if unknown and not a disk-write receipt. | None | N/A |
+| unsavedFields | Array<String> | 0x08 | Configured fields differing from known stored values; all supported fields when storage projection unknown. | array.itemType=string | N/A |
+| unappliedFields | Array<String> | 0x09 | Live fields differing from confirmed adopted policy; layout animation alone does not qualify. | array.itemType=string | N/A |
+| storageState | Enum | 0x0A | Truthful store observation; invalid/unknown files are preserved rather than silently overwritten. | enum=absent/loaded/saved/invalid/unavailable | N/A |
+| lockedFields | Array<String> | 0x0B | Unique supported field names currently locked by explicit deployment/authorization policy. | array.itemType=string | N/A |
+| applicationIssues | Array<CastPresentationSettingIssue> | 0x0C | Safe field-specific limitation/failure/lock observations. | array.itemType=CastPresentationSettingIssue | N/A |
+| ?persistedValues | CastPresentationSettingsValues | 0x0D | Complete known persistent startup projection; omitted if invalid/unavailable/unknown. | None | Omit if not used. |
+| ?storeRevision | String | 0x0E | Canonical decimal uint64 known valid store version; absent without valid file. | maxLength=20 | Omit if not used. |
+| ?appliedControlRevision | String | 0x0F | Associated P0 adopted-policy revision lower bound for cross-stream synchronization. | maxLength=20 | Omit if not used. |
+| ?persistError | String | 0x10 | Sanitized bounded storage diagnostic; no raw request/secret/private path. | maxLength=512 | Omit if not used. |
+
+---
+
+## CastPresentationSettingsValues
+
+Supported setting values only; configured/known persisted projections are complete, while unconfirmed applied fields are absent with issues.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| ?layoutMode | Enum | 0x01 | Selected product layout; complete source withdrawal returns to grid. | enum=grid/presentation | Omit if not used. |
+| ?audioControlMode | Enum | 0x02 | Adopted or desired control policy; not proof of sound. | enum=automatic/manual | Omit if not used. |
+| ?audioMixMode | Enum | 0x03 | Adopted or desired audio mixing policy. | enum=exclusive/mix | Omit if not used. |
+| ?capacity | UInt32 | 0x04 | Desired capacity or actually adopted capacity according to containing projection; applied may be limited. | min=1 | Omit if not used. |
+| ?enabledProtocols | Array<String> | 0x05 | Adopted or desired enable policy; not receiver readiness. | array.itemType=string | Omit if not used. |
+| ?profileHint | String | 0x06 | Declared product combination profile identifier. | maxLength=64 | Omit if not used. |
+| ?contentAdaptation | Enum | 0x07 | Content aspect adaptation independent of Layout. | enum=fixed/auto-fit | Omit if not used. |
+| ?presentationMode | Enum | 0x08 | Meeting visual entry policy; not global audio policy. | enum=manual/automatic | Omit if not used. |
+| ?presentationSidebar | Enum | 0x09 | Meeting rail position independent of base layoutMode. | enum=left/right | Omit if not used. |
+| ?presentationAudioFollow | Boolean | 0x0A | Remembered follow preference independent of activity and global audio control mode. | None | Omit if not used. |
+| ?presentationFocusOnDoubleClick | Boolean | 0x0B | Remembered main-body double-click Focus entry preference; default true. Disabling restores Sidebar from Focus. | None | Omit if not used. |
+| ?presentationGridOnDoubleClick | Boolean | 0x0C | Remembered inclusion of Grid in main-body double-click cycle; default false. Independent of Focus entry. | None | Omit if not used. |
+| ?presentationAutoEnter | Boolean | 0x0D | Automatic Grid to Sidebar entry at two presented sources; independent of primary selection. Explicit Grid suppresses entry until full withdrawal. | None | Omit if not used. |
+| ?canvasMode | Enum | 0x0E | Canvas sizing policy for normalized input geometry. | enum=adaptive/fixed | Omit if not used. |
+| ?baseWidth | UInt32 | 0x0F | Fixed or preferred canvas width in pixels. | min=1, max=16384 | Omit if not used. |
+| ?baseHeight | UInt32 | 0x10 | Fixed or preferred canvas height in pixels. | min=1, max=16384 | Omit if not used. |
+| ?maxWidth | UInt32 | 0x11 | Adaptive canvas maximum width in pixels. | min=1, max=16384 | Omit if not used. |
+| ?maxHeight | UInt32 | 0x12 | Adaptive canvas maximum height in pixels. | min=1, max=16384 | Omit if not used. |
+| ?topBarTrigger | Enum | 0x13 | Timing for appearance of the enabled receiver controls and background. | enum=none/top-click/canvas-click/always | Omit if not used. |
+| ?topBarShowCastCode | Boolean | 0x14 | Whether the regular Cast Code appears in the visible receiver top bar. | None | Omit if not used. |
+| ?topBarShowDebug | Boolean | 0x15 | Whether the visible receiver top bar offers the local debugging entry. | None | Omit if not used. |
+| ?startupWindowMode | Enum | 0x16 | Restart-only initial local receiver window mode. | enum=fullscreen/windowed | Omit if not used. |
+| ?topBarShowLayout | Boolean | 0x17 | Whether to show the layout selector at the left of the receiver chrome. | None | Omit if not used. |
+| ?topBarShowMinimize | Boolean | 0x18 | Whether to show the window minimize button. | None | Omit if not used. |
+| ?topBarShowMaximize | Boolean | 0x19 | Whether to show the window maximize button. | None | Omit if not used. |
+| ?topBarShowBackground | Boolean | 0x1A | Whether to show the full-width top bar background independently of its elements. | None | Omit if not used. |
+
+---
+
+## CastPresentationSlotState
+
+Current slot binding; target is required iff occupied and must match this slot and current lifecycle.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| slotId | UInt32 | 0x01 | Unique slot identifier within the presentation. | None | N/A |
+| bindingGeneration | String | 0x02 | Canonical decimal uint64 slot-binding generation. | maxLength=20 | N/A |
+| occupied | Boolean | 0x03 | Whether the slot currently has an exact target. | None | N/A |
+| ?target | CastControlTarget | 0x04 | Required iff occupied; omitted otherwise; null is invalid. | None | Omit if not used. |
+
+---
+
+## CastPresentationStartupSettings
+
+Exactly the capability-declared restart-only intent accepted at this host startup; distinct from effective/applied limits and stored values.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| ?layoutMode | Enum | 0x01 | Selected product layout; complete source withdrawal returns to grid. | enum=grid/presentation | Omit if not used. |
+| ?audioControlMode | Enum | 0x02 | Present only if audioControlMode is restart-only. | enum=automatic/manual | Omit if not used. |
+| ?audioMixMode | Enum | 0x03 | Present only if audioMixMode is restart-only. | enum=exclusive/mix | Omit if not used. |
+| ?capacity | UInt32 | 0x04 | Startup accepted capacity intent before runtime validation limitations. | min=1 | Omit if not used. |
+| ?enabledProtocols | Array<String> | 0x05 | Startup accepted receiver enable policy; does not claim Ready. | array.itemType=string | Omit if not used. |
+| ?profileHint | String | 0x06 | Startup accepted product profile when declared restart-only. | maxLength=64 | Omit if not used. |
+| ?contentAdaptation | Enum | 0x07 | Content aspect adaptation independent of Layout. | enum=fixed/auto-fit | Omit if not used. |
+| ?presentationMode | Enum | 0x08 | Meeting visual entry policy; not global audio policy. | enum=manual/automatic | Omit if not used. |
+| ?presentationSidebar | Enum | 0x09 | Meeting rail position independent of base layoutMode. | enum=left/right | Omit if not used. |
+| ?presentationAudioFollow | Boolean | 0x0A | Remembered follow preference independent of activity and global audio control mode. | None | Omit if not used. |
+| ?presentationFocusOnDoubleClick | Boolean | 0x0B | Remembered main-body double-click Focus entry preference; default true. Disabling restores Sidebar from Focus. | None | Omit if not used. |
+| ?presentationGridOnDoubleClick | Boolean | 0x0C | Remembered inclusion of Grid in main-body double-click cycle; default false. Independent of Focus entry. | None | Omit if not used. |
+| ?presentationAutoEnter | Boolean | 0x0D | Automatic Grid to Sidebar entry at two presented sources; independent of primary selection. Explicit Grid suppresses entry until full withdrawal. | None | Omit if not used. |
+| ?canvasMode | Enum | 0x0E | Canvas sizing policy for normalized input geometry. | enum=adaptive/fixed | Omit if not used. |
+| ?baseWidth | UInt32 | 0x0F | Fixed or preferred canvas width in pixels. | min=1, max=16384 | Omit if not used. |
+| ?baseHeight | UInt32 | 0x10 | Fixed or preferred canvas height in pixels. | min=1, max=16384 | Omit if not used. |
+| ?maxWidth | UInt32 | 0x11 | Adaptive canvas maximum width in pixels. | min=1, max=16384 | Omit if not used. |
+| ?maxHeight | UInt32 | 0x12 | Adaptive canvas maximum height in pixels. | min=1, max=16384 | Omit if not used. |
+| ?topBarTrigger | Enum | 0x13 | Timing for appearance of the enabled receiver controls and background. | enum=none/top-click/canvas-click/always | Omit if not used. |
+| ?topBarShowCastCode | Boolean | 0x14 | Whether the regular Cast Code appears in the visible receiver top bar. | None | Omit if not used. |
+| ?topBarShowDebug | Boolean | 0x15 | Whether the visible receiver top bar offers the local debugging entry. | None | Omit if not used. |
+| ?startupWindowMode | Enum | 0x16 | Restart-only initial local receiver window mode. | enum=fullscreen/windowed | Omit if not used. |
+| ?topBarShowLayout | Boolean | 0x17 | Whether to show the layout selector at the left of the receiver chrome. | None | Omit if not used. |
+| ?topBarShowMinimize | Boolean | 0x18 | Whether to show the window minimize button. | None | Omit if not used. |
+| ?topBarShowMaximize | Boolean | 0x19 | Whether to show the window maximize button. | None | Omit if not used. |
+| ?topBarShowBackground | Boolean | 0x1A | Whether to show the full-width top bar background independently of its elements. | None | Omit if not used. |
+
+---
+
+## CastPresentationState
+
+Atomically captured presentation lifecycle, capacity and slots; zero effective/applied capacity does not imply no media.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| started | Boolean | 0x01 | Whether the presentation lifecycle is started. | None | N/A |
+| lifecycleGeneration | String | 0x02 | Canonical decimal uint64 lifecycle generation. | maxLength=20 | N/A |
+| configuredCapacity | UInt32 | 0x03 | Positive configured capacity. | min=1 | N/A |
+| validationAvailable | Boolean | 0x04 | Whether validatedCapacity is currently known. | None | N/A |
+| ?validatedCapacity | UInt32 | 0x05 | Required iff validationAvailable; omitted when unknown. | min=1 | Omit if not used. |
+| effectiveCapacity | UInt32 | 0x06 | Current host capacity-policy result; may be zero. | None | N/A |
+| appliedCapacity | UInt32 | 0x07 | Capacity currently applied to presentation; may be zero. | None | N/A |
+| layoutMode | Enum | 0x08 | Selected product layout; complete source withdrawal returns to grid. | enum=grid/presentation | N/A |
+| layoutSettling | Boolean | 0x09 | Whether the host reports layout settling. | None | N/A |
+| slots | Array<CastPresentationSlotState> | 0x0A | Full bounded current slot set with no removed-session ghost binding. | array.itemType=CastPresentationSlotState | N/A |
+| ?meeting | CastMeetingPresentationState | 0x0B | Present only when meeting capability is advertised; part of the existing P0 presentation commit. | None | Omit if not used. |
+| contentAdaptation | Enum | 0x0C | Independent content adaptation; never changes the selected layout. | enum=fixed/auto-fit | N/A |
+
+---
+
+## CastReceiverPersistedOverrides
+
+Explicit receiver store overrides spanning presentation and receiver preferences. Omitted fields use defaults at next launch.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| ?layoutMode | Enum | 0x01 | Selected product layout; complete source withdrawal returns to grid. | enum=grid/presentation | Omit if not used. |
+| ?audioControlMode | Enum | 0x02 | Adopted or desired control policy; not proof of sound. | enum=automatic/manual | Omit if not used. |
+| ?audioMixMode | Enum | 0x03 | Adopted or desired audio mixing policy. | enum=exclusive/mix | Omit if not used. |
+| ?capacity | UInt32 | 0x04 | Desired capacity or actually adopted capacity according to containing projection; applied may be limited. | min=1 | Omit if not used. |
+| ?enabledProtocols | Array<String> | 0x05 | Adopted or desired enable policy; not receiver readiness. | array.itemType=string | Omit if not used. |
+| ?profileHint | String | 0x06 | Declared product combination profile identifier. | maxLength=64 | Omit if not used. |
+| ?contentAdaptation | Enum | 0x07 | Content aspect adaptation independent of Layout. | enum=fixed/auto-fit | Omit if not used. |
+| ?presentationMode | Enum | 0x08 | Meeting visual entry policy; not global audio policy. | enum=manual/automatic | Omit if not used. |
+| ?presentationSidebar | Enum | 0x09 | Meeting rail position independent of base layoutMode. | enum=left/right | Omit if not used. |
+| ?presentationAudioFollow | Boolean | 0x0A | Remembered follow preference independent of activity and global audio control mode. | None | Omit if not used. |
+| ?presentationFocusOnDoubleClick | Boolean | 0x0B | Remembered main-body double-click Focus entry preference; default true. Disabling restores Sidebar from Focus. | None | Omit if not used. |
+| ?presentationGridOnDoubleClick | Boolean | 0x0C | Remembered inclusion of Grid in main-body double-click cycle; default false. Independent of Focus entry. | None | Omit if not used. |
+| ?presentationAutoEnter | Boolean | 0x0D | Automatic Grid to Sidebar entry at two presented sources; independent of primary selection. Explicit Grid suppresses entry until full withdrawal. | None | Omit if not used. |
+| ?canvasMode | Enum | 0x0E | Canvas sizing policy for normalized input geometry. | enum=adaptive/fixed | Omit if not used. |
+| ?baseWidth | UInt32 | 0x0F | Fixed or preferred canvas width in pixels. | min=1, max=16384 | Omit if not used. |
+| ?baseHeight | UInt32 | 0x10 | Fixed or preferred canvas height in pixels. | min=1, max=16384 | Omit if not used. |
+| ?maxWidth | UInt32 | 0x11 | Adaptive canvas maximum width in pixels. | min=1, max=16384 | Omit if not used. |
+| ?maxHeight | UInt32 | 0x12 | Adaptive canvas maximum height in pixels. | min=1, max=16384 | Omit if not used. |
+| ?topBarTrigger | Enum | 0x13 | Timing for appearance of the enabled receiver controls and background. | enum=none/top-click/canvas-click/always | Omit if not used. |
+| ?topBarShowCastCode | Boolean | 0x14 | Whether the regular Cast Code appears in the visible receiver top bar. | None | Omit if not used. |
+| ?topBarShowDebug | Boolean | 0x15 | Whether the visible receiver top bar offers the local debugging entry. | None | Omit if not used. |
+| ?startupWindowMode | Enum | 0x16 | Restart-only initial local receiver window mode. | enum=fullscreen/windowed | Omit if not used. |
+| ?topBarShowLayout | Boolean | 0x17 | Whether to show the layout selector at the left of the receiver chrome. | None | Omit if not used. |
+| ?topBarShowMinimize | Boolean | 0x18 | Whether to show the window minimize button. | None | Omit if not used. |
+| ?topBarShowMaximize | Boolean | 0x19 | Whether to show the window maximize button. | None | Omit if not used. |
+| ?topBarShowBackground | Boolean | 0x1A | Whether to show the full-width top bar background independently of its elements. | None | Omit if not used. |
+| ?airplayName | String | 0x1B | AirPlay name preference. An empty configured name requests automatic naming. | maxLength=63 | Omit if not used. |
+| ?airplayRandomPassword | Boolean | 0x1C | AirPlay random-password policy. Contains no current password. | None | Omit if not used. |
+| ?controlPort | UInt32 | 0x1D | WebSocket control port. Default is 7020. Changes apply on the next start. | min=1, max=65535 | Omit if not used. |
+| ?controlListenOnLan | Boolean | 0x1E | Local-network WebSocket listener. Default is false for loopback only. Changes apply on the next start. | None | Omit if not used. |
+
+---
+
+## CastReceiverPreferenceValues
+
+Receiver preference values. A mutation patch contains exactly one declared field.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| ?airplayName | String | 0x01 | AirPlay name preference. An empty configured name requests automatic naming. | maxLength=63 | Omit if not used. |
+| ?airplayRandomPassword | Boolean | 0x02 | AirPlay random-password policy. Contains no current password. | None | Omit if not used. |
+| ?controlPort | UInt32 | 0x03 | WebSocket control port. Default is 7020. Changes apply on the next start. | min=1, max=65535 | Omit if not used. |
+| ?controlListenOnLan | Boolean | 0x04 | Local-network WebSocket listener. Default is false for loopback only. Changes apply on the next start. | None | Omit if not used. |
+
+---
+
+## CastReceiverState
+
+Real receiver availability; historical lastError does not override current state. No secrets.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| receiverId | String | 0x01 | Nonempty opaque receiver identity. | maxLength=128 | N/A |
+| protocol | Enum | 0x02 | Actual receiver protocol; unknown is not a supported-path alias. | enum=hid/airplay/webcast/unknown | N/A |
+| state | Enum | 0x03 | Current receiver availability independent of session media. | enum=disabled/starting/ready/degraded/stopping/failed | N/A |
+| observedAt | String | 0x04 | UTC RFC3339 observation time for display only. | maxLength=64 | N/A |
+| ?displayName | String | 0x05 | Safe user-visible name; not identity or secret material. | maxLength=128 | Omit if not used. |
+| ?lastError | CastLastError | 0x06 | Historical redacted error summary; never passwords/tokens/SDP/ICE/private keys. | None | Omit if not used. |
 
 ---
 
@@ -4873,6 +7868,17 @@ Cast window rectangle in screen coordinates.
 
 ---
 
+## CastSessionRef
+
+Shared runtime session identity, distinct from a protocol-local legacy sessionId.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| id | String | 0x01 | Nonempty opaque shared runtime session ID. | maxLength=128 | N/A |
+| generation | String | 0x02 | Canonical decimal uint64 string (0 or nonzero-leading digits, at most 18446744073709551615); encoded as UTF-8 in TLV. | maxLength=20 | N/A |
+
+---
+
 ## CastSessionStatusSummary
 
 Snapshot active session summary for status views.
@@ -4887,6 +7893,19 @@ Snapshot active session summary for status views.
 
 ---
 
+## CastSettingsEventContext
+
+Independent settings event cursor; payload revision/sequence must match and this event never consumes P0 sequence.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Selected control version; P1 uses 1. | None | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case runtime epoch UUID. | maxLength=36 | N/A |
+| settingsRevision | String | 0x03 | Canonical decimal uint64 settings state version. | maxLength=20 | N/A |
+| settingsEventSequence | String | 0x04 | Canonical decimal uint64 settings publication sequence; snapshot barrier may be zero. | maxLength=20 | N/A |
+
+---
+
 ## CastSourceSummary
 
 Summary of a cast source device or local AXTP sender.
@@ -4898,6 +7917,20 @@ Summary of a cast source device or local AXTP sender.
 | ?address | String | 0x03 | Network or transport address summary when safe to expose. | maxLength=128 | Omit if not used. |
 | ?sourceId | String | 0x04 | Receiver-local source identifier. | maxLength=128 | Omit if not used. |
 | ?protocol | Enum | 0x05 | Protocol path that produced the source summary. | enum=airplay/hid/unknown | Omit if not used. |
+
+---
+
+## CastTouchbackTarget
+
+Per-route target identity for touchback control.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| sessionId | String | 0x01 | Cast session identifier. | maxLength=128 | N/A |
+| sessionGeneration | String | 0x02 | Decimal-string session generation. | maxLength=32 | N/A |
+| slotId | String | 0x03 | Per-route slot identifier. | maxLength=128 | N/A |
+| bindingGeneration | String | 0x04 | Decimal-string binding generation. | maxLength=32 | N/A |
+| lifecycleGeneration | String | 0x05 | Decimal-string receiver lifecycle generation. | maxLength=32 | N/A |
 
 ---
 
@@ -4923,6 +7956,62 @@ Desired and effective cast source video stream parameters and reconfiguration st
 | ?rollbackApplied | Boolean | 0x0E | Whether the previous stream parameters were restored after a failed reconfiguration. | None | Omit if not used. |
 | ?lastError | CastLastError | 0x0F | Last reconfiguration or stream lifecycle error, when available. | None | Omit if not used. |
 | ?changedFields | Array<String> | 0x10 | Video parameter fields changed by the most recent operation. | array.itemType=string | Omit if not used. |
+
+---
+
+## CastWebCastBackendContext
+
+Independent full-state event cursor; not part of P0 control or P1 settings sequences.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| controlVersion | UInt32 | 0x01 | Selected supported control version; uses 1. | None | N/A |
+| runtimeInstanceId | String | 0x02 | Canonical lower-case host UUID; changes at restart and equals the advertised control epoch. | maxLength=36 | N/A |
+| backendRevision | String | 0x03 | Canonical decimal uint64 independent backend-state revision. | maxLength=20 | N/A |
+| backendEventSequence | String | 0x04 | Canonical decimal uint64 barrier covering complete backend replacement events through this snapshot. | maxLength=20 | N/A |
+
+---
+
+## CastWebCastBackendState
+
+Actual WebCast signaling backend selection and independent cloud/local observations; no automatic migration or recovery policy is mandated.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| enabled | Boolean | 0x01 | Whether WebCast was enabled for this host instance; false is reported explicitly. | None | N/A |
+| state | Enum | 0x02 | Current ability to admit a new WebCast join; does not describe existing media quality. | enum=disabled/starting/ready/failed/stopped | N/A |
+| selectedBackend | Enum | 0x03 | Authoritative backend currently offered for new joins; none when no usable room exists. Existing peers may belong to the other backend. | enum=none/cloud/local | N/A |
+| cloud | CastWebCastSignalingState | 0x04 | Cloud room and peer observations. | None | N/A |
+| local | CastWebCastLocalBackendState | 0x05 | Local listener and room observations; retained local peers need not migrate when cloud returns. | None | N/A |
+
+---
+
+## CastWebCastLocalBackendState
+
+Receiver-owned optional local signaling listener and its independent room.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| fallbackEnabled | Boolean | 0x01 | Whether local fallback is enabled in the active receiver instance. | None | N/A |
+| serviceState | Enum | 0x02 | Local listener lifecycle; dormant means permitted but not yet started. | enum=disabled/dormant/running/failed/stopped | N/A |
+| ?servicePort | UInt32 | 0x03 | Actual owned listener port in 1..65535; present iff serviceState is running. | min=1, max=65535 | Omit if not used. |
+| startAttempts | String | 0x04 | Canonical decimal uint64 local-start attempts for this host lifetime. | maxLength=20 | N/A |
+| ?lastStartError | UInt32 | 0x05 | Sanitized last local startup error code; no path or exception text. | None | Omit if not used. |
+| signaling | CastWebCastSignalingState | 0x06 | Local room signaling and peer connectivity independent of cloud recovery. | None | N/A |
+
+---
+
+## CastWebCastSignalingState
+
+Current room signaling availability and retained native peer connectivity; no media-quality claim or secret material.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| state | Enum | 0x01 | Ready requires an authoritative usable room and code; transport-open alone is insufficient. | enum=disabled/offline/creatingRoom/awaitingRestore/ready/failed/stopped | N/A |
+| transportConnected | Boolean | 0x02 | Current signaling transport connectivity independent of existing P2P media. | None | N/A |
+| retainedPeerCount | UInt32 | 0x03 | Native peers retained by this backend including peers still negotiating. | None | N/A |
+| connectedPeerCount | UInt32 | 0x04 | Retained peers with an open data/control channel; never proof of presented video or audible output. | None | N/A |
+| ?lastNetworkError | UInt32 | 0x05 | Historical sanitized transport error code; not an override of current state. | None | Omit if not used. |
 
 ---
 
@@ -5085,6 +8174,44 @@ Minimal firmware update manifest.
 
 ---
 
+## InputMouseConstraints
+
+Actually supported logical absolute Mouse features; unsupported actions never silently convert.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| buttonsMask | UInt32 | 0x01 | Allowed buttons: Left=1, Right=2, Middle=4, Back=8, Forward=16. | min=0, max=31 | N/A |
+| modifierMask | UInt16 | 0x02 | Allowed Shift=1, Ctrl=2, Alt=4, Meta=8; nonzero requires reliable owned release. | min=0, max=15 | N/A |
+| allowChords | Boolean | 0x03 | Whether more than one logical button can be held. | None | N/A |
+| wheelUnits | Array<String> | 0x04 | Unique supported units: detent120 and/or regionQ16_16; empty disables Wheel. | array.itemType=string | N/A |
+| continuousScroll | Boolean | 0x05 | Requires regionQ16_16 and phase/anchor support; otherwise false. | None | N/A |
+
+---
+
+## InputStreamTarget
+
+Complete target identity used to fence an input stream against stale sessions and bindings.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| sessionId | String | 0x01 | Stable cast session identifier. | maxLength=128 | N/A |
+| sessionGeneration | String | 0x02 | Decimal-string session generation. | maxLength=32 | N/A |
+| slotId | String | 0x03 | Per-route or per-display slot identifier. | maxLength=128 | N/A |
+| bindingGeneration | String | 0x04 | Decimal-string binding generation for the selected route. | maxLength=32 | N/A |
+| lifecycleGeneration | String | 0x05 | Decimal-string receiver lifecycle generation. | maxLength=32 | N/A |
+
+---
+
+## InputTouchConstraints
+
+Limits include all records in one complete sample, including terminal records.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| maxContacts | UInt16 | 0x01 | Maximum records in a complete Touch sample; bounded by native complete-frame capacity and floor((maxDataBytes-1)/7). | min=1, max=256 | N/A |
+
+---
+
 ## LauncherAppearance
 
 Appearance configuration for the launcher panel, nested under LauncherConfig.appearance.
@@ -5105,6 +8232,7 @@ Configuration fragment for target launcher. Referenced by SoftwareConfig.config,
 | ---- | :---: | :---: | ---- | :---: | ---- |
 | ?displayName | String | 0x01 | User-visible device display name. Overrides the device factory name returned read-only by device.info product.displayName. MUST be non-empty; an empty string or value exceeding the max length returns INVALID_ARGUMENT. Omitted means keep current value on set, or the device factory name on get/reset. | maxLength=64 | Omit if not used. |
 | ?appearance | LauncherAppearance | 0x02 | Appearance configuration for the launcher panel. | None | Omit if not used. |
+| ?kioskMode | Boolean | 0x03 | Kiosk mode switch. Default is false. Omitted means keep current value on set, or the default on get/reset. When enabled, the launcher occupies the foreground and desktop UI elements such as the start menu and desktop icons are hidden; when disabled, the normal desktop is restored. The stored value MUST persist across device restarts. Whenever the stored value changes, whether via software.setConfig or software.resetConfig, the device applies the change and restarts itself to take effect: it MUST send the success response and emit software.configChanged before restarting, so callers MUST call software.getConfig after reconnecting to confirm and MUST NOT rely on the connection staying up. No restart happens when the value is unchanged, and applying the stored value at startup is not a value change. Devices SHOULD rate-limit restarts caused by this field (product-defined minimum interval) and MUST reject a change that would exceed the limit with INVALID_STATE; a rejected request stores none of its fields. Changing this field requires a caller authorized to configure the launcher; otherwise PERMISSION_DENIED. Devices that do not support kiosk mode return NOT_SUPPORTED for a request that sets it, storing none of the request's fields, and omit it from results. | None | Omit if not used. |
 
 ---
 
@@ -5118,6 +8246,45 @@ Update policy fragment for target launcher. Referenced by SoftwareUpdatePolicy.p
 | ?schedule | UpdateSchedule | 0x02 | Automatic update time window. Only effective when updateMode is auto. null means no time restriction (any time of day). In setUpdatePolicy partial update, null explicitly clears the window while omitted keeps the current value. See UpdateSchedule. | None | Omit if not used. |
 | channel | Enum | 0x03 | Update channel; candidate values are release (stable), beta (test), and alpha (development). | None | N/A |
 | ?conditions | UpdateConditions | 0x04 | Automatic update prerequisites. null means no prerequisites (no restriction). In setUpdatePolicy partial update, null explicitly clears all conditions while omitted keeps the current value. See UpdateConditions. | None | Omit if not used. |
+
+---
+
+## LicenseCredentialInfo
+
+Shared credential object reused by deliverCredential params and the reconcile answer.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| credentialId | String | 0x01 | Credential artifact identifier. | maxLength=36 | N/A |
+| authorityRevision | UInt32 | 0x02 | Credential authority revision (first axis of the monotonic version pair). | None | N/A |
+| credentialGeneration | UInt32 | 0x03 | Credential generation (second axis, strictly increasing on the same revision axis). | None | N/A |
+| reason | Enum | 0x04 | Issuance semantics; REVOKE carries an empty entitlement set. | enum=ISSUE/REVISE/REVOKE | N/A |
+| cborBase64 | String | 0x05 | Opaque signed credential bytes (frozen CBOR V1 artifact, at most 64 KiB before Base64 encoding with padding). | maxLength=87384 | N/A |
+
+---
+
+## LicensePlanSummary
+
+Summary of an active plan.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| planKind | Enum | 0x01 | - | enum=FREE/TRIAL | N/A |
+| planCode | String | 0x02 | - | maxLength=64 | N/A |
+| planName | String | 0x03 | - | maxLength=200 | N/A |
+| effectiveAt | String | 0x04 | RFC 3339 UTC second-precision effective timestamp. | maxLength=32 | N/A |
+| expiresAt | String | 0x05 | RFC 3339 UTC second-precision expiration timestamp for TRIAL; null for perpetual FREE. | maxLength=32 | N/A |
+
+---
+
+## LicenseVersionPair
+
+Shared version pair reused by reconcile params and the resolveCredential answer.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| authorityRevision | UInt32 | 0x01 | Credential authority revision. | None | N/A |
+| credentialGeneration | UInt32 | 0x02 | Credential generation. | None | N/A |
 
 ---
 
@@ -5157,21 +8324,122 @@ Network interface administrative and link state.
 
 ---
 
-## SignagePlaylistItemSettings
+## SignageClockItemSettings
 
-Aggregated playlist item settings spanning all item types. Only the subset matching the enclosing item type is meaningful; see the per-type rules in the signage.playlist draft.
+Settings for the clock playlist item type; selected via PlaylistItem.settings variants when type is clock.
 
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
-| ?urls | Array<String> | 0x01 | image type: non-empty image URLs. | array.itemType=string | Omit if not used. |
-| ?delaySeconds | UInt32 | 0x02 | image and unsplash types: per-image display interval in seconds. | min=1 | Default: 5 |
-| ?expiresAt | UInt64 | 0x03 | image, video, and unsplash types: Unix timestamp URL expiry. 0 or absent means never expires. | None | Omit if not used. |
-| ?url | String | 0x04 | video and website types: media or page URL. | maxLength=2048 | Omit if not used. |
-| ?muted | Boolean | 0x05 | video type: whether to play muted. | None | Default: false |
-| ?ignoreCertificateError | Boolean | 0x06 | website type: whether to ignore TLS certificate errors. Enabling bypasses certificate validation and carries MITM risk; the default policy and caller permission requirements are product-defined. | None | Default: false |
-| ?refreshIntervalSecs | UInt32 | 0x07 | website type: page refresh interval in seconds. 0 or absent means no refresh. | min=1 | Omit if not used. |
-| ?clocks | Array<SignagePlaylistClockEntry> | 0x08 | clock type: non-empty playlist clock entry objects. | schema=SignagePlaylistClockEntry, array.itemType=SignagePlaylistClockEntry, array.itemSchema=SignagePlaylistClockEntry | Omit if not used. |
-| ?photos | Array<SignagePlaylistUnsplashPhoto> | 0x09 | unsplash type: non-empty playlist unsplash photo objects. | schema=SignagePlaylistUnsplashPhoto, array.itemType=SignagePlaylistUnsplashPhoto, array.itemSchema=SignagePlaylistUnsplashPhoto | Omit if not used. |
+| clocks | Array<SignagePlaylistClockEntry> | 0x01 | Non-empty clock entries. | schema=SignagePlaylistClockEntry, array.itemType=SignagePlaylistClockEntry, array.itemSchema=SignagePlaylistClockEntry | N/A |
+
+---
+
+## SignageImageItemSettings
+
+Settings for the image playlist item type; selected via PlaylistItem.settings variants when type is image.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| urls | Array<String> | 0x01 | Non-empty image URL list. | array.itemType=string | N/A |
+| delaySeconds | UInt32 | 0x02 | Per-image display interval in seconds. | min=1 | Default: 5 |
+| ?expiresAt | UInt64 | 0x03 | Unix timestamp URL expiry. 0 or absent means never expires. | None | Omit if not used. |
+
+---
+
+## SignagePlaylistUnsplashUser
+
+Photographer attribution for an Unsplash photo.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| name | String | 0x01 | Photographer name. | maxLength=128 | N/A |
+| link | String | 0x02 | Photographer Unsplash profile link. | maxLength=2048 | N/A |
+
+---
+
+## SignagePowerBiItemSettings
+
+Settings for the powerbi playlist item type; selected via PlaylistItem.settings variants when type is powerbi. All fields are required.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| groupId | String | 0x01 | PowerBI workspace (group) identifier (GUID). | maxLength=64 | N/A |
+| dashboardId | String | 0x02 | PowerBI dashboard identifier (GUID). | maxLength=64 | N/A |
+| embedUrl | String | 0x03 | Dashboard embed URL; stable across token refreshes. The device SHOULD cache and reuse it. | maxLength=2048 | N/A |
+| token | String | 0x04 | AAD access token for the PowerBI audience (https://analysis.windows.net/powerbi/api; tokenType=Aad embedding; typically ~60 minutes). Tenants with many group/role claims issue JWTs of 5-8 KB, hence the generous bound. Sensitive credential transported only via the RPC channel; never embedded in resource URLs and not to be logged. | maxLength=8192 | N/A |
+| expiresAt | UInt64 | 0x05 | Unix timestamp token expiry; MUST be greater than 0 (0 is invalid for powerbi, unlike the 0-equals-never-expires convention of URL-based item types). Always present for powerbi items; drives the device-side signage.getPlaylistItem refresh. | min=1 | N/A |
+
+---
+
+## SignageUnsplashItemSettings
+
+Settings for the unsplash playlist item type; selected via PlaylistItem.settings variants when type is unsplash.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| photos | Array<SignagePlaylistUnsplashPhoto> | 0x01 | Non-empty Unsplash photo entries with photographer attribution. | schema=SignagePlaylistUnsplashPhoto, array.itemType=SignagePlaylistUnsplashPhoto, array.itemSchema=SignagePlaylistUnsplashPhoto | N/A |
+| delaySeconds | UInt32 | 0x02 | Per-photo display interval in seconds. | min=1 | Default: 5 |
+| ?expiresAt | UInt64 | 0x03 | Unix timestamp URL expiry. 0 or absent means never expires. | None | Omit if not used. |
+
+---
+
+## SignageVideoItemSettings
+
+Settings for the video playlist item type; selected via PlaylistItem.settings variants when type is video.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| url | String | 0x01 | Video media URL. | maxLength=2048 | N/A |
+| ?expiresAt | UInt64 | 0x02 | Unix timestamp URL expiry. 0 or absent means never expires. | None | Omit if not used. |
+| ?muted | Boolean | 0x03 | Whether to play muted. | None | Default: false |
+
+---
+
+## SignageWebsiteItemSettings
+
+Settings for the website playlist item type; selected via PlaylistItem.settings variants when type is website.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| url | String | 0x01 | Web page URL. | maxLength=2048 | N/A |
+| ?ignoreCertificateError | Boolean | 0x02 | Whether to ignore TLS certificate errors. Enabling bypasses certificate validation and carries MITM risk; the default policy and caller permission requirements are product-defined. | None | Default: false |
+| ?refreshIntervalSecs | UInt32 | 0x03 | Page refresh interval in seconds. 0 or absent means no refresh. | min=1 | Omit if not used. |
+
+---
+
+## SportBasketballGoalDetails
+
+Basketball goal detail projection for sport.eventDetected with eventType goal.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| goalId | String | 0x01 | Business identifier for the basketball goal result. | maxLength=128 | N/A |
+| shotId | String | 0x02 | Required reference to the shot that produced this goal. | maxLength=128 | N/A |
+| ?goalType | Enum | 0x03 | Optional goal type. | enum=fieldGoal/freeThrow/unknown | Omit if not used. |
+
+---
+
+## SportBasketballShotDetails
+
+Basketball shot detail projection for sport.eventDetected with eventType shot.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| shotId | String | 0x01 | Business identifier for the valid basketball shot attempt. | maxLength=128 | N/A |
+| ?releaseType | Enum | 0x02 | Optional shot release type. | enum=unknown/setShot/jumpShot/layup/other | Omit if not used. |
+
+---
+
+## SportEventDetails
+
+Common discriminator-qualified detail carrier. Fields are interpreted according to sportType and eventType; new sports add optional fields or a dedicated event schema through a later amendment.
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| ?shotId | String | 0x01 | Basketball shot identifier when eventType is shot or goal. | maxLength=128 | Omit if not used. |
+| ?goalId | String | 0x02 | Basketball goal identifier when eventType is goal. | maxLength=128 | Omit if not used. |
+| ?releaseType | Enum | 0x03 | Basketball shot release type when eventType is shot. | enum=unknown/setShot/jumpShot/layup/other | Omit if not used. |
+| ?goalType | Enum | 0x04 | Basketball goal type when eventType is goal. | enum=fieldGoal/freeThrow/unknown | Omit if not used. |
 
 ---
 
@@ -5187,6 +8455,30 @@ One media timeline anchor carried by stream.clockReport.
 | anchorNt10MonotonicUs | UInt64 | 0x04 | NT10 source monotonic timestamp corresponding to mediaPts. | None | N/A |
 | ?seqId | UInt32 | 0x05 | Optional STREAM seqId associated with the media anchor. | None | Omit if not used. |
 | ?cursor | UInt64 | 0x06 | Optional STREAM cursor associated with the media anchor. | None | Omit if not used. |
+
+---
+
+## SystemSchedule
+
+One timed action plan (reboot or shutdown). set fully replaces the plan and get returns the stored form. The plan survives device reboot, power loss, and launcher restart; factory reset returns the default plan (enabled=false, triggerType=weekly; the default time and days are product-defined but MUST be valid).
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| enabled | Boolean | 0x01 | Whether the schedule is enabled. enabled=true with an empty days array is a valid value that never fires and exists to carry platform defaults losslessly. | None | N/A |
+| triggerType | Enum | 0x02 | Trigger type discriminating the trigger structure; weekly maps to SystemWeeklyTrigger. | enum=weekly | N/A |
+| trigger | object | 0x03 | Trigger definition; the triggerType field value selects the variant schema applied to this field. | None | N/A |
+
+---
+
+## SystemWeeklyTrigger
+
+Weekly trigger selected via SystemSchedule.trigger variants when triggerType is weekly. Fire times are evaluated as calendar times in the effective timezone (the explicitly specified timezone, or the device local timezone when omitted).
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| time | String | 0x01 | Calendar time in HH:mm form, evaluated in the effective timezone (the explicitly specified timezone, or the device local timezone when omitted), and MUST match ^([01]\d\|2[0-3]):[0-5]\d$. When that calendar time does not exist on a day (DST spring-forward) that day is skipped; when it occurs twice (fall-back) the first occurrence is used. A trigger missed because the device is not running or a clock jump crossed the fire time is not executed retroactively, waiting for the next occurrence; the device MAY tolerate a short product-defined jitter. The last-executed marker MUST persist across device restarts and each calendar time in the effective timezone fires at most once. | None | N/A |
+| days | Array<UInt8> | 0x02 | Weekday numbers 1-7 where 1 is Monday; values outside 1-7 or duplicate values return INVALID_ARGUMENT. Order-insensitive. May be empty; an empty array means the schedule never fires. | array.itemType=uint8 | N/A |
+| ?timezone | String | 0x03 | Optional IANA timezone ID used to evaluate time and days; omitted means the device local timezone. The field is stored as provided, so an omitted timezone stays omitted on get. | None | Omit if not used. |
 
 ---
 
@@ -5378,6 +8670,15 @@ Bounded runtime statistics for a video stream.
 | 0x1406 | SEC_SIGNATURE_INVALID | auth | error | No | draft | Signature is invalid. |
 | 0x1407 | SEC_CERT_INVALID | auth | error | No | draft | Certificate is invalid. |
 | 0x1408 | SEC_TOKEN_EXPIRED | auth | error | No | draft | Security token expired. |
+| 0x7001 | LICENSE_IDENTITY_INVALID | vendor | error | No | draft | License identity could not be adopted. Cases and device handling — (a) the self-reported value matches neither the identity_value pattern ^[0-9a-f]{128}$ nor the deviceId pattern ^axldev_[0-9a-f]{32}$, which is terminal, so the device rebuilds the local identity and retries; (b) the self-reported deviceId is unknown to the platform, so the device drops the stored deviceId reference and re-registers via the identity_value, keeping the local identity; (c) on reconcile or reportReceipt the request deviceId and the connection identity do not resolve to the same device subject, so the device re-runs registerIdentity to obtain the deviceId, keeping the local identity and the installed credential; (d) the identity_value is already mapped to a non-device subject or the deviceId is already taken by a non-device subject, a platform-side data error. Used by the license business domain. |
+| 0x7002 | LICENSE_DEVICE_NOT_FOUND | vendor | error | No | draft | License subject not found for the given deviceId. Used by the license business domain. |
+| 0x7003 | LICENSE_CREDENTIAL_STALE | vendor | error | No | draft | Rejection reason reported by the device in the license.deliverCredential result or the corresponding license.reportReceipt request when the credential version is below the device high-water mark or signature verification fails. A valid credential of the same version may be installed again. Used by the license business domain. |
+| 0x7004 | LICENSE_DEVICE_DISABLED | vendor | warning | Yes | deprecated | Historical recoverable device disablement reported by the platform. Retained for compatibility; new license implementations do not send this code. Used by the license business domain. |
+| 0x7005 | LICENSE_DEVICE_NOT_BOUND | vendor | error | No | draft | The platform rejected license.applyTrial or license.requestTrialExpiryReminder because the device is not bound to any workspace. Does not consume trial eligibility. |
+| 0x7006 | LICENSE_TRIAL_ALREADY_USED | vendor | error | No | draft | The platform rejected license.applyTrial because the device's lifetime trial has expired or been revoked. Used by the license business domain. |
+| 0x7007 | LICENSE_PLAN_UNAVAILABLE | vendor | error | No | draft | The platform rejected license.applyTrial because the trial plan is uninitialized, retired, or references a retired catalog item. Does not consume trial eligibility. Used by the license business domain. |
+| 0x7008 | LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE | vendor | error | No | draft | The device has no active trial expiring within the next 7 days. |
+| 0x7009 | LICENSE_ADMIN_EMAIL_UNAVAILABLE | vendor | error | No | draft | No active administrator of the device's current workspace has a usable email address for the trial expiry reminder. |
 | 0x7F01 | LEGACY_CMD_UNMAPPED | legacy | error | No | stable | Legacy CmdValue is not mapped to an AXTP method. |
 | 0x7F02 | LEGACY_STATUS_UNMAPPED | legacy | error | No | stable | Legacy status is not mapped to an AXTP ErrorCode. |
 | 0x7F03 | LEGACY_PAYLOAD_INVALID | legacy | error | No | stable | Legacy payload is invalid. |
@@ -5409,6 +8710,18 @@ Bounded runtime statistics for a video stream.
 - Required Methods: `None`
 - Required Events: `None`
 - Required Errors: `SUCCESS`, `RPC_METHOD_NOT_FOUND`, `RPC_PARAM_INVALID`, `STREAM_NOT_FOUND`, `STREAM_CRC_ERROR`, `BUSY`
+- Notes: -
+
+---
+
+## AXTP-TYPED-INPUT-V1
+
+- Status: `experimental`
+- Added in v1.0.0
+- Extends: `-`
+- Required Methods: `input.openStream`, `input.closeStream`, `stream.getState`
+- Required Events: `stream.stateChanged`
+- Required Errors: `NOT_SUPPORTED`, `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `BUSY`, `UNAVAILABLE`
 - Notes: -
 
 ---

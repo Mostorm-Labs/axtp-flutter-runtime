@@ -5,7 +5,7 @@ import YAML from "yaml";
 import { GeneratorError } from "./errors.js";
 import { loadSpec, resolveContractRoot } from "./loader.js";
 import type { ProtocolSourceModel } from "./sourceModel.js";
-import type { Capability, ErrorCode, Event, Field, LegacyMapping, Method, Schema } from "./models.js";
+import type { Capability, ErrorCode, Event, Field, LegacyMapping, Method, RetiredAllocation, Schema } from "./models.js";
 import { normalizeId } from "./util.js";
 
 async function loadYamlFile(filePath: string): Promise<any> {
@@ -174,6 +174,7 @@ export async function loadProtocolSources(specRoot: string): Promise<ProtocolSou
   const domainFiles = await listYamlFiles(path.join(registryDir, "domains"));
   const sourceFiles = [protocolMetaPath, ...(existsSync(domainRegistryPath) ? [domainRegistryPath] : []), ...domainFiles];
   const profiles: Array<Record<string, unknown>> = [];
+  const retiredAllocations: RetiredAllocation[] = [];
 
   for (const file of domainFiles) {
     const doc = await loadYamlFile(file);
@@ -185,7 +186,8 @@ export async function loadProtocolSources(specRoot: string): Promise<ProtocolSou
     spec.legacyMappings.push(...asArray(doc.legacyMappings ?? doc.legacy_mappings).map((item) => mapLegacy(item, file)));
     spec.schemas.push(...mapSchemas(doc, file));
     profiles.push(...asArray(doc.profiles));
+    retiredAllocations.push(...asArray(doc.retired_allocations));
   }
 
-  return { ...spec, protocolMeta, sourceFiles, profiles };
+  return { ...spec, protocolMeta, sourceFiles, profiles, retiredAllocations };
 }

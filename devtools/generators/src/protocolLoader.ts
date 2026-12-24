@@ -369,6 +369,7 @@ export function loadProtocolDefinitionFromRaw(specRoot: string, sourcePath: stri
     payloadTypes: mapPayloadTypes(raw.payloadTypes),
     control: mapControl(raw.control),
     stream: mapStream(raw.stream),
+    retiredAllocations: raw.retiredAllocations,
     compatibility: mapCompatibility(raw.compatibility),
     schemas: mapSchemas(raw),
     wireExamples: mapWireExamples(raw.wire_examples ?? raw.wireExamples),
