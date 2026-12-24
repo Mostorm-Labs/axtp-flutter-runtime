@@ -1,24 +1,24 @@
 {
-  "generatedAt": "2026-12-24T06:21:30Z",
+  "generatedAt": "2026-12-24T10:01:20Z",
   "generator": {
     "name": "@axtp/flutter-runtime-generator",
     "version": "1.0.0",
-    "commit": "9d2dec3e61c5d5df45688cf42dc6978d02734d48"
+    "commit": "2fc9a9afd3055980cff6c73553c14aee83f70e6e"
   },
   "axtpSpec": {
     "repository": "https://github.com/Mostorm-Labs/axtp",
-    "tag": "spec/v0.28.0",
-    "version": "0.28.0",
-    "commit": "27f1466ec219c3a9e2300712f5bf0065abe31f5d"
+    "tag": "spec/v0.29.0",
+    "version": "0.29.0",
+    "commit": "4a344584baa790a9005075d49fafbf88b30afbf6"
   },
   "runtime": {
     "name": "axtp-flutter-runtime",
-    "version": "0.28.0.0",
-    "commit": "9d2dec3e61c5d5df45688cf42dc6978d02734d48"
+    "version": "0.29.0.0",
+    "commit": "2fc9a9afd3055980cff6c73553c14aee83f70e6e"
   },
   "inputs": {
-    "registryHash": "sha256:de6519e65f7af7492f0ca6e639711933fa181959c55756aea27a35b7f5ab03fa",
+    "registryHash": "sha256:40444c20b9070b92af09a74658c0ecbe773b48cc8aa4e2660f201fbad32401b9",
     "schemasHash": null,
-    "conformanceHash": "sha256:6a3b1916db8846629d097d634a54d54a4a2110a0942c37f3ab552a8a23d5ae18"
+    "conformanceHash": "sha256:9b64d4875914b33a64f1133c753f8d2fb6970adf34a320ba3d58286193173ade"
   }
 }

@@ -245,7 +245,8 @@ enum MethodId {
   licenseResolveCredential(0x1905),
   licenseApplyTrial(0x1906),
   licenseGetCurrentPlan(0x1907),
-  licenseRequestTrialExpiryReminder(0x1908);
+  licenseRequestTrialExpiryReminder(0x1908),
+  licenseGetTrialStatus(0x1909);
 
   const MethodId(this.value);
 
@@ -481,6 +482,9 @@ enum ErrorCode {
   licensePlanUnavailable(0x7007),
   licenseTrialReminderNotEligible(0x7008),
   licenseAdminEmailUnavailable(0x7009),
+  licenseTrialExhausted(0x700A),
+  licensePlanAlreadyActive(0x700B),
+  licenseEntitlementConflict(0x700C),
   legacyCmdUnmapped(0x7F01),
   legacyStatusUnmapped(0x7F02),
   legacyPayloadInvalid(0x7F03),
@@ -546,7 +550,7 @@ enum CapabilityId {
   licenseRegistration(0x1901),
   licenseCredentialDelivery(0x1902),
   licenseReconciliation(0x1903),
-  licensePlanSelfService(0x1904);
+  licensePlanService(0x1904);
 
   const CapabilityId(this.value);
 
@@ -734,7 +738,8 @@ const kMethodRegistry = <MethodDescriptor>[
   MethodDescriptor(0x1905, "license.resolveCredential", "license", "ResolveCredentialParams", "ResolveCredentialResult"),
   MethodDescriptor(0x1906, "license.applyTrial", "license", "Empty", "ApplyTrialResult"),
   MethodDescriptor(0x1907, "license.getCurrentPlan", "license", "Empty", "GetCurrentPlanResult"),
-  MethodDescriptor(0x1908, "license.requestTrialExpiryReminder", "license", "Empty", "RequestTrialExpiryReminderResult")
+  MethodDescriptor(0x1908, "license.requestTrialExpiryReminder", "license", "Empty", "RequestTrialExpiryReminderResult"),
+  MethodDescriptor(0x1909, "license.getTrialStatus", "license", "Empty", "GetTrialStatusResult")
 ];
 
 const kEventRegistry = <EventDescriptor>[
@@ -948,6 +953,9 @@ const kErrorRegistry = <ErrorDescriptor>[
   ErrorDescriptor(0x7007, "LICENSE_PLAN_UNAVAILABLE", "vendor", false),
   ErrorDescriptor(0x7008, "LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE", "vendor", false),
   ErrorDescriptor(0x7009, "LICENSE_ADMIN_EMAIL_UNAVAILABLE", "vendor", false),
+  ErrorDescriptor(0x700A, "LICENSE_TRIAL_EXHAUSTED", "vendor", false),
+  ErrorDescriptor(0x700B, "LICENSE_PLAN_ALREADY_ACTIVE", "vendor", false),
+  ErrorDescriptor(0x700C, "LICENSE_ENTITLEMENT_CONFLICT", "vendor", false),
   ErrorDescriptor(0x7F01, "LEGACY_CMD_UNMAPPED", "legacy", false),
   ErrorDescriptor(0x7F02, "LEGACY_STATUS_UNMAPPED", "legacy", false),
   ErrorDescriptor(0x7F03, "LEGACY_PAYLOAD_INVALID", "legacy", false),
@@ -1002,7 +1010,7 @@ const kCapabilityRegistry = <CapabilityDescriptor>[
   CapabilityDescriptor(0x1901, "license.registration", "license", "object", "LicenseRegistrationCapabilities"),
   CapabilityDescriptor(0x1902, "license.credentialDelivery", "license", "object", "LicenseCredentialDeliveryCapabilities"),
   CapabilityDescriptor(0x1903, "license.reconciliation", "license", "object", "LicenseReconciliationCapabilities"),
-  CapabilityDescriptor(0x1904, "license.planSelfService", "license", "object", "LicensePlanSelfServiceCapabilities")
+  CapabilityDescriptor(0x1904, "license.planService", "license", "object", "LicensePlanServiceCapabilities")
 ];
 
 class RegistryLookup {
